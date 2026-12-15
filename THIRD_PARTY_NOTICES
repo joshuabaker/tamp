@@ -31,6 +31,9 @@ Configure flags:
           --enable-libzimg --enable-zlib --enable-pthreads
           --pkg-config-flags=--static --extra-libs=-lc++
           (plus include and library paths for the libraries below)
+Modified: Tamp applies one patch, scripts/ffmpeg-patches/0001-movenc-dolby-
+          vision-in-quicktime.patch (15 December 2026), so the QuickTime
+          muxer writes the Dolby Vision configuration record.
 
 
 x265 (linked into ffmpeg as libx265)

@@ -69,8 +69,22 @@ pub fn audio_plan(info: &MediaInfo) -> AudioPlan {
     }
 }
 
+/// Whether the output keeps the source's Dolby Vision. Profile 8 (8.1 HDR10,
+/// 8.2 SDR and 8.4 HLG, which iPhones record) has a base layer that plays
+/// on its own, so ffmpeg can re-encode it and carry each frame's metadata
+/// (the RPU) across. Other profiles are saved as their base layer.
+pub fn keeps_dolby_vision(info: &MediaInfo) -> bool {
+    matches!(
+        info.hdr,
+        Hdr::DolbyVision {
+            profile: 8,
+            compatibility: 1 | 2 | 4
+        }
+    )
+}
+
 /// How the output's HDR is signalled. Dolby Vision is encoded as its HLG or
-/// PQ base layer; the RPU is handled separately with dovi_tool.
+/// PQ base layer, with its metadata carried across when it's kept.
 pub fn output_transfer(info: &MediaInfo) -> Option<&'static str> {
     match &info.hdr {
         Hdr::Sdr => None,
@@ -134,7 +148,10 @@ pub fn x265_params(info: &MediaInfo) -> String {
     p.join(":")
 }
 
-fn video_codec_args(info: &MediaInfo, enc: &EncodeSettings) -> Vec<OsString> {
+/// `dolby_vision` carries each frame's Dolby Vision metadata into the
+/// encode; it's off for samples and for sources whose Dolby Vision isn't
+/// kept, so nothing depends on libx265's automatic choice.
+fn video_codec_args(info: &MediaInfo, enc: &EncodeSettings, dolby_vision: bool) -> Vec<OsString> {
     let mut a = args![
         "-c:v",
         "libx265",
@@ -150,6 +167,8 @@ fn video_codec_args(info: &MediaInfo, enc: &EncodeSettings) -> Vec<OsString> {
         x265_params(info),
         "-fps_mode",
         "passthrough",
+        "-dolbyvision",
+        if dolby_vision { "1" } else { "0" },
     ];
     if let Some(t) = output_transfer(info) {
         a.extend(args![
@@ -188,7 +207,7 @@ pub fn sample_args(
         "-frames:v",
         frames.to_string(),
     ];
-    a.extend(video_codec_args(info, enc));
+    a.extend(video_codec_args(info, enc, false));
     a.extend(args!["-f", "matroska", out]);
     a
 }
@@ -208,8 +227,17 @@ pub fn full_args(info: &MediaInfo, src: &Path, enc: &EncodeSettings, out: &Path)
         "-map_chapters",
         "0",
     ];
-    a.extend(video_codec_args(info, enc));
+    let dolby_vision = keeps_dolby_vision(info);
+    a.extend(video_codec_args(info, enc, dolby_vision));
+    // Tagged hvc1 even with Dolby Vision, as iPhones save profile 8: the
+    // base layer plays anywhere, and the Dolby Vision configuration record
+    // (dvcC/dvvC) beside it tells Apple's players to use the metadata.
+    // Writing that record needs "unofficial" (and, for .mov, Tamp's ffmpeg
+    // patch).
     a.extend(args!["-tag:v", "hvc1"]);
+    if dolby_vision {
+        a.extend(args!["-strict", "unofficial"]);
+    }
     match audio_plan(info) {
         AudioPlan::None => {}
         AudioPlan::Copy => a.extend(args!["-map", "0:a", "-c:a", "copy"]),
@@ -235,6 +263,36 @@ pub fn full_args(info: &MediaInfo, src: &Path, enc: &EncodeSettings, out: &Path)
         out
     ]);
     a
+}
+
+/// Copies an encode with its Dolby Vision metadata removed: the fallback
+/// when Dolby Vision didn't survive the encode.
+pub fn strip_dolby_vision_args(info: &MediaInfo, encoded: &Path, out: &Path) -> Vec<OsString> {
+    let movflags = if info.container == Container::Mov {
+        "+faststart+use_metadata_tags"
+    } else {
+        "+faststart"
+    };
+    args![
+        "-y",
+        "-i",
+        encoded,
+        "-map",
+        "0",
+        "-map_metadata",
+        "0",
+        "-c",
+        "copy",
+        "-bsf:v",
+        "dovi_rpu=strip=1",
+        "-tag:v",
+        "hvc1",
+        "-movflags",
+        movflags,
+        "-f",
+        info.container.muxer(),
+        out,
+    ]
 }
 
 /// Tone-maps HDR to SDR BT.709. Applied identically to the reference and the
@@ -495,6 +553,37 @@ mod tests {
         i.hdr = Hdr::Hlg;
         let p = x265_params(&i);
         assert!(p.contains("transfer=arib-std-b67") && p.contains("colorprim=bt2020"));
+    }
+
+    #[test]
+    fn full_encode_keeps_iphone_dolby_vision_only() {
+        let args_for = |profile, compatibility| -> Vec<String> {
+            let mut i = info(1920, 1080, 30.0);
+            i.hdr = Hdr::DolbyVision {
+                profile,
+                compatibility,
+            };
+            let enc = EncodeSettings {
+                crf: 23.5,
+                preset: "veryslow",
+            };
+            full_args(&i, Path::new("/v/a.mov"), &enc, Path::new("/v/out"))
+                .into_iter()
+                .map(|s| s.to_string_lossy().into_owned())
+                .collect()
+        };
+        let has = |a: &[String], pair: [&str; 2]| {
+            a.windows(2).any(|w| w[0] == pair[0] && w[1] == pair[1])
+        };
+        let iphone = args_for(8, 4);
+        assert!(has(&iphone, ["-dolbyvision", "1"]));
+        assert!(has(&iphone, ["-tag:v", "hvc1"]));
+        assert!(has(&iphone, ["-strict", "unofficial"]));
+        assert!(has(&iphone, ["-color_trc", "arib-std-b67"]));
+        // Profile 5 has no base layer that plays on its own.
+        let p5 = args_for(5, 0);
+        assert!(has(&p5, ["-dolbyvision", "0"]));
+        assert!(has(&p5, ["-tag:v", "hvc1"]));
     }
 
     #[test]

@@ -306,6 +306,10 @@ fn hlg_stays_hlg() {
             "lavfi",
             "-i",
             "testsrc2=s=640x360:r=30:d=2",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=d=2",
             "-vf",
             "zscale=tin=bt709:pin=bt709:min=bt709:t=arib-std-b67:p=bt2020:m=bt2020nc:r=tv,format=yuv420p10le",
             "-color_primaries",
@@ -318,6 +322,9 @@ fn hlg_stays_hlg() {
             "libx265",
             "-x265-params",
             "log-level=error:qp=2:colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc",
+            "-c:a",
+            "aac",
+            "-shortest",
             "-tag:v",
             "hvc1",
             src.to_str().unwrap(),
@@ -528,24 +535,157 @@ fn uhd_60_uses_level_5_1_and_the_4k_model() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-#[test]
-fn dolby_vision_falls_back_with_a_note() {
-    let Some(t) = tools() else { return };
-    let Ok(fixture) = std::env::var("TAMP_DV_FIXTURE") else {
-        eprintln!("SKIPPED: set TAMP_DV_FIXTURE to a short iPhone Dolby Vision clip");
-        return;
+/// dovi_tool, used only to make the Dolby Vision test clip: from
+/// TAMP_DOVI_TOOL, or where AGENTS.md's setup command installs it.
+fn dovi_tool() -> Option<PathBuf> {
+    let path = std::env::var_os("TAMP_DOVI_TOOL")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("target/dovi_tool/bin/dovi_tool")
+        });
+    path.is_file().then_some(path)
+}
+
+/// A clip like an iPhone's: HLG with Dolby Vision profile 8.4 metadata on
+/// every frame. dovi_tool makes the metadata; ffmpeg muxes it as hvc1 with
+/// a Dolby Vision configuration record, as an iPhone does.
+fn make_dolby_vision(t: &Tools, dovi: &Path, dir: &Path, out: &Path) {
+    let base = dir.join("base.hevc");
+    let with_rpu = dir.join("dv.hevc");
+    let rpu = dir.join("rpu.bin");
+    let config = dir.join("dv.json");
+    let hlg = "colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc";
+    let vbv = "level-idc=51:vbv-maxrate=40000:vbv-bufsize=40000";
+    ffmpeg(
+        t,
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=s=640x360:r=30:d=2",
+            "-vf",
+            "zscale=tin=bt709:pin=bt709:min=bt709:t=arib-std-b67:p=bt2020:m=bt2020nc:r=tv,format=yuv420p10le",
+            "-c:v",
+            "libx265",
+            "-x265-params",
+            &format!("log-level=error:qp=2:{hlg}"),
+            "-f",
+            "hevc",
+            base.to_str().unwrap(),
+        ],
+    );
+    std::fs::write(
+        &config,
+        r#"{"cm_version":"V29","profile":"8.4","length":60,"level6":{"max_display_mastering_luminance":1000,"min_display_mastering_luminance":1,"max_content_light_level":1000,"max_frame_average_light_level":400}}"#,
+    )
+    .unwrap();
+    let dovi_tool = |args: &[&str]| {
+        let status = Command::new(dovi)
+            .args(args)
+            .stdout(std::process::Stdio::null())
+            .status()
+            .unwrap();
+        assert!(status.success(), "dovi_tool {args:?} failed");
     };
+    dovi_tool(&[
+        "generate",
+        "-j",
+        config.to_str().unwrap(),
+        "-o",
+        rpu.to_str().unwrap(),
+    ]);
+    dovi_tool(&[
+        "inject-rpu",
+        "-i",
+        base.to_str().unwrap(),
+        "--rpu-in",
+        rpu.to_str().unwrap(),
+        "-o",
+        with_rpu.to_str().unwrap(),
+    ]);
+    ffmpeg(
+        t,
+        &[
+            "-i",
+            with_rpu.to_str().unwrap(),
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=d=2",
+            "-c:a",
+            "aac",
+            "-shortest",
+            "-c:v",
+            "libx265",
+            "-dolbyvision",
+            "1",
+            "-x265-params",
+            &format!("log-level=error:crf=1:{hlg}:{vbv}"),
+            "-color_primaries",
+            "bt2020",
+            "-color_trc",
+            "arib-std-b67",
+            "-colorspace",
+            "bt2020nc",
+            "-tag:v",
+            "hvc1",
+            "-strict",
+            "unofficial",
+            out.to_str().unwrap(),
+        ],
+    );
+}
+
+/// The Dolby Vision configuration record of the first video stream.
+fn dovi_record(t: &Tools, path: &Path) -> Option<Value> {
+    let v = ffprobe_json(t, path, &["-show_streams", "-select_streams", "v:0"]);
+    v["streams"][0]["side_data_list"]
+        .as_array()?
+        .iter()
+        .find(|d| d["side_data_type"] == "DOVI configuration record")
+        .cloned()
+}
+
+#[test]
+fn iphone_dolby_vision_is_kept() {
+    let Some(t) = tools() else { return };
     let dir = work_dir("dv");
     let src = dir.join("DV.mov");
-    std::fs::copy(fixture, &src).unwrap();
-    assert!(matches!(
-        probe::probe(&t, &src).unwrap().hdr,
-        Hdr::DolbyVision { .. }
-    ));
-    let (outcome, log) = run(&t, &dir, &src, &settings(90, 1, OutputMode::NextToOriginal));
-    if let Outcome::Done { output, .. } = outcome {
-        assert_eq!(probe::probe(&t, &output).unwrap().hdr, Hdr::Hlg);
+    if let Ok(fixture) = std::env::var("TAMP_DV_FIXTURE") {
+        std::fs::copy(fixture, &src).unwrap();
+    } else if let Some(dovi) = dovi_tool() {
+        make_dolby_vision(&t, &dovi, &dir, &src);
+    } else {
+        eprintln!(
+            "SKIPPED: needs dovi_tool to make a Dolby Vision clip (see AGENTS.md), or TAMP_DV_FIXTURE"
+        );
+        return;
     }
-    assert!(log.notes.iter().any(|n| n.contains("Dolby Vision")));
+    let source = probe::probe(&t, &src).unwrap();
+    assert!(matches!(
+        source.hdr,
+        Hdr::DolbyVision {
+            profile: 8,
+            compatibility: 4
+        }
+    ));
+
+    let (outcome, log) = run(&t, &dir, &src, &settings(90, 1, OutputMode::NextToOriginal));
+    let Outcome::Done { output, .. } = outcome else {
+        panic!("expected Done, got {outcome:?} ({:?})", log.notes)
+    };
+    assert!(
+        !log.notes.iter().any(|n| n.contains("Dolby Vision")),
+        "no fallback note: {:?}",
+        log.notes
+    );
+    let v = ffprobe_json(&t, &output, &["-show_streams", "-select_streams", "v:0"]);
+    assert_eq!(v["streams"][0]["codec_tag_string"], "hvc1");
+    assert_eq!(v["streams"][0]["color_transfer"], "arib-std-b67");
+    let record = dovi_record(&t, &output).expect("Dolby Vision configuration record");
+    assert_eq!(record["dv_profile"], 8);
+    assert_eq!(record["dv_bl_signal_compatibility_id"], 4);
+    // Every frame keeps its metadata: same frame count as the source.
+    assert_eq!(frame_times(&t, &output).len(), frame_times(&t, &src).len());
     let _ = std::fs::remove_dir_all(&dir);
 }

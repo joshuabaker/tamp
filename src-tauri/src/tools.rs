@@ -1,4 +1,4 @@
-//! Locating and running the bundled sidecars (ffmpeg, ffprobe, dovi_tool).
+//! Locating and running the bundled sidecars (ffmpeg and ffprobe).
 
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read};
@@ -13,7 +13,6 @@ use crate::error::{Error, Result};
 pub struct Tools {
     pub ffmpeg: PathBuf,
     pub ffprobe: PathBuf,
-    pub dovi_tool: Option<PathBuf>,
 }
 
 impl Tools {
@@ -37,7 +36,6 @@ impl Tools {
         Ok(Tools {
             ffmpeg: find("ffmpeg").ok_or(Error::MissingTool("ffmpeg"))?,
             ffprobe: find("ffprobe").ok_or(Error::MissingTool("ffprobe"))?,
-            dovi_tool: find("dovi_tool"),
         })
     }
 }

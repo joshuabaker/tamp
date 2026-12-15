@@ -131,15 +131,12 @@ fn run_inner(
     rep.stage(Stage::Analysing, 0.0);
     let info = probe::probe(ctx.tools, src)?;
     rep.info(&info);
-    if let Hdr::DolbyVision { .. } = info.hdr {
-        let base = if encode::output_transfer(&info) == Some("smpte2084") {
-            "HDR10"
-        } else {
-            "HLG"
-        };
-        // TODO: extract the RPU with dovi_tool, re-inject it and mux as dvh1.
+    if let Hdr::DolbyVision { profile, .. } = info.hdr
+        && !encode::keeps_dolby_vision(&info)
+    {
         rep.note(format!(
-            "Dolby Vision wasn't kept because this build can't re-inject Dolby Vision metadata yet. Saved as {base}."
+            "Dolby Vision profile {profile} can't be kept, so it was saved as {}.",
+            dolby_vision_base(&info)
         ));
     }
     rep.stage(Stage::Analysing, 1.0);
@@ -237,6 +234,9 @@ fn run_inner(
         Some(info.duration),
         &mut |p| rep.stage(Stage::Encoding, p),
     )?;
+    if encode::keeps_dolby_vision(&info) {
+        keep_dolby_vision_or_fall_back(ctx, &info, partial, rep)?;
+    }
 
     // 5. Verify the whole output.
     rep.stage(Stage::Verifying, 0.0);
@@ -299,6 +299,49 @@ fn run_inner(
         crf: chosen.crf,
         replaced_original,
     })
+}
+
+/// What a Dolby Vision source is saved as when its Dolby Vision isn't kept.
+fn dolby_vision_base(info: &MediaInfo) -> &'static str {
+    if encode::output_transfer(info) == Some("smpte2084") {
+        "HDR10"
+    } else {
+        "HLG"
+    }
+}
+
+/// Checks that the encode kept Dolby Vision. If it didn't, the metadata is
+/// stripped and the file retagged hvc1, so it plays as plain HLG (or HDR10),
+/// and the video's details say why.
+fn keep_dolby_vision_or_fall_back(
+    ctx: &Context,
+    info: &MediaInfo,
+    partial: &Path,
+    rep: &mut dyn Reporter,
+) -> Result<()> {
+    let kept = probe::probe_as(ctx.tools, partial, info.container)
+        .is_ok_and(|out| matches!(out.hdr, Hdr::DolbyVision { .. }));
+    if kept {
+        return Ok(());
+    }
+    // Beside the in-progress file, so the rename below stays on one volume.
+    let mut stripped = partial.as_os_str().to_owned();
+    stripped.push("-stripped");
+    let stripped = PathBuf::from(stripped);
+    run_ffmpeg(
+        ctx.job,
+        &ctx.tools.ffmpeg,
+        &encode::strip_dolby_vision_args(info, partial, &stripped),
+        "Encoding",
+        None,
+        &mut |_| {},
+    )?;
+    std::fs::rename(&stripped, partial)?;
+    rep.note(format!(
+        "Dolby Vision couldn't be kept, so it was saved as {}.",
+        dolby_vision_base(info)
+    ));
+    Ok(())
 }
 
 /// Bytes the audio will take in the output.

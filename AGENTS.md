@@ -38,7 +38,7 @@ Before you call a change done, run the lint, typecheck and test commands for eac
 
 ## Testing
 
-- Pipeline tests (`src-tauri/tests/pipeline.rs`) generate short clips with ffmpeg covering SDR, HLG, 4K60 and variable frame rate. Dolby Vision can't be generated, so that test runs only when `TAMP_DV_FIXTURE` points at a short iPhone Dolby Vision clip.
+- Pipeline tests (`src-tauri/tests/pipeline.rs`) generate short clips with ffmpeg covering SDR, HLG (with audio), 4K60, variable frame rate and iPhone Dolby Vision (profile 8.4). The Dolby Vision clip's metadata is made with dovi_tool, a test-only tool that isn't bundled: install it with `cargo install --locked --git https://github.com/quietvoid/dovi_tool.git --tag 2.3.4 --root src-tauri/target/dovi_tool dovi_tool`, or set `TAMP_DOVI_TOOL`. `TAMP_DV_FIXTURE` can point at a real iPhone clip instead.
 - Tests that need the sidecars or the clips skip with a clear message when those are missing, so that `cargo test` stays usable without them.
 - Keep the fast unit tests (CRF interpolation, percentile maths, skip check, output naming, folder-scan filters) free of ffmpeg so they run in milliseconds.
 - Manual playback checks on a Mac, an iPhone and an Apple TV are in [docs/playback-tests.md](docs/playback-tests.md). Update that checklist whenever muxing, tagging or metadata handling changes.
@@ -48,7 +48,7 @@ Before you call a change done, run the lint, typecheck and test commands for eac
 - Software x265 only: preset veryslow by default, Main10, `aq-mode=3`, and `tune=grain` only for noisy sources. Never use hardware encoders.
 - The quality search targets a low VMAF percentile (around the 5th), not the mean. Use the 4K VMAF model for 4K sources. For HDR, tone-map both the reference and the encode to SDR the same way before scoring.
 - Apple playback:
-  - Tag `hvc1`, or `dvh1` when Dolby Vision is kept.
+  - Tag `hvc1`, also when Dolby Vision is kept: like an iPhone, profile 8 keeps its Dolby Vision configuration record (dvcC/dvvC) beside an `hvc1` sample entry. ffmpeg carries each frame's Dolby Vision metadata through the encode (`-dolbyvision 1`); `scripts/ffmpeg-patches/` lets the `.mov` muxer write the record.
   - Set `--level-idc` with matching VBV limits.
   - Mux with `+faststart` into the same container type as the source.
   - Copy audio unless Apple devices can't play it, and convert to AAC only then.
@@ -56,7 +56,7 @@ Before you call a change done, run the lint, typecheck and test commands for eac
   - Never trim, and never change the frame rate or timestamps (variable frame rate stays variable).
 - If `name.hevc.ext` already exists next to the original, skip the video (Skipped, "output exists") as soon as it is added and again before it starts; never write a numbered copy. The only exception is Redo, whose new file replaces its own earlier output after verifying, with the earlier one moved to the Trash.
 - Outputs are written as `name.hevc.ext` next to the original by default, or wherever the Custom path pattern says (`{path}`, `{filename}`, `{ext}`; expanded in `encode::expand_pattern`). The in-progress file is written beside its destination. Never overwrite or trash an original until the new file has been verified (full VMAF pass and smaller than the original). If the output isn't smaller, delete it and mark the item "Skipped" (the "no saving" reason; a predicted saving below the minimum is the other Skipped reason).
-- If any Dolby Vision step fails, fall back to plain HLG and record why in the item's details.
+- Dolby Vision profile 8 (8.1, 8.2, 8.4) is kept; other profiles are saved as their base layer with a note. If the encode loses Dolby Vision, strip what's left, fall back to plain HLG (or HDR10) and record why in the item's details.
 
 ## UI conventions
 

@@ -11,13 +11,13 @@ Each video goes through these steps. The queue runs one video at a time.
 3. **Skip check.** If the predicted saving is below the "Skip small savings" setting, the video is marked Skipped and not encoded.
 4. **Full encode**, following the Apple playback rules below.
 5. **Verify.** The whole output is scored with VMAF. If it isn't smaller than the original, it's deleted and the video is marked Skipped ("no saving").
-6. **Dolby Vision** (iPhone, profile 8.4): the metadata is extracted with dovi_tool, re-injected with the same frame count, and muxed with the Dolby Vision tags. If any of that fails, the video falls back to plain HLG and its details say why.
+6. **Dolby Vision.** For profile 8 (iPhones record 8.4), each frame's Dolby Vision metadata is carried through the encode, and the file keeps its Dolby Vision configuration record. Tamp checks the result; if Dolby Vision didn't survive, it's removed and the video is saved as plain HLG (or HDR10), and its details say why. Other profiles are saved as their base layer, with a note.
 
 ## Apple playback rules
 
 So that QuickTime, iPhone, iPad and Apple TV play every output:
 
-- Tagged `hvc1`, or `dvh1` when Dolby Vision is kept.
+- Tagged `hvc1`, with a Dolby Vision configuration record when Dolby Vision is kept, as iPhones save it.
 - x265's `--level-idc` is set, with matching VBV limits.
 - Muxed with `+faststart` into the same container type as the source (`.mp4` or `.mov`).
 - Audio is copied, and converted to AAC only when Apple devices can't play it.

@@ -1,0 +1,24 @@
+From: Tamp <tamp@invalid>
+Date: Tue, 15 Dec 2026 21:13:40 +0000
+Subject: [PATCH] movenc: write the Dolby Vision configuration in QuickTime
+ files
+
+iPhones save Dolby Vision profile 8.4 video as .mov with dvcC/dvvC boxes
+inside the hvc1 sample entry. The MOV muxer only wrote them in MP4 mode.
+---
+ libavformat/movenc.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/libavformat/movenc.c b/libavformat/movenc.c
+index 759ef94..29c1f2b 100644
+--- a/libavformat/movenc.c
++++ b/libavformat/movenc.c
+@@ -3093,7 +3093,7 @@ static int mov_write_video_tag(AVFormatContext *s, AVIOContext *pb, MOVMuxContex
+             mov_write_hfov_tag(s, pb, stereo3d);
+     }
+ 
+-    if (track->mode == MODE_MP4) {
++    if (track->mode == MODE_MP4 || track->mode == MODE_MOV) {
+         const AVPacketSideData *dovi = av_packet_side_data_get(track->st->codecpar->coded_side_data,
+                                                                track->st->codecpar->nb_coded_side_data,
+                                                                AV_PKT_DATA_DOVI_CONF);

@@ -22,7 +22,7 @@ Use one source clip of each kind, from the same set the pipeline tests use where
 ## For every output
 
 - [ ] It's named `name.hevc.ext` next to the original, in the same container type as the source.
-- [ ] ffprobe shows the codec tag `hvc1`, or `dvh1` for S4 when Dolby Vision was kept.
+- [ ] ffprobe shows the codec tag `hvc1` for every output, and for S4 also a "DOVI configuration record" (profile 8, compatibility 4).
 - [ ] The `moov` atom is at the start of the file (faststart), so playback starts at once over the network or from iCloud.
 - [ ] Duration and frame count match the source, with no trimming.
 - [ ] The frame rate and timestamps match the source. S5 stays variable frame rate.

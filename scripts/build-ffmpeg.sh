@@ -4,6 +4,7 @@
 # They link only to macOS's own system libraries, so they work on any Mac
 # running macOS 13 or later. Sources come from each project's official
 # repository at the pinned tags below; THIRD_PARTY_NOTICES lists them.
+# Tamp's own changes to ffmpeg are the patches in scripts/ffmpeg-patches/.
 #
 # Output: src-tauri/target/ffmpeg/bin/{ffmpeg,ffprobe}, plus
 # src-tauri/target/ffmpeg/VERSIONS. A finished build is reused; pass
@@ -24,7 +25,9 @@ root="$PWD/src-tauri/target/ffmpeg"
 src="$root/src"
 prefix="$root/prefix"
 stamp="$root/VERSIONS"
-want="ffmpeg $FFMPEG_TAG, x265 $X265_TAG, libvmaf $VMAF_TAG, zimg $ZIMG_TAG"
+patches=(scripts/ffmpeg-patches/*.patch)
+patch_sum="$(cat "${patches[@]}" | shasum -a 256 | cut -c1-12)"
+want="ffmpeg $FFMPEG_TAG, x265 $X265_TAG, libvmaf $VMAF_TAG, zimg $ZIMG_TAG, patches $patch_sum"
 
 if [[ "${1:-}" == "--clean" ]]; then
   rm -rf "$root"
@@ -61,6 +64,10 @@ fetch zimg https://github.com/sekrit-twc/zimg.git "$ZIMG_TAG"
 fetch x265 https://bitbucket.org/multicoreware/x265_git.git "$X265_TAG"
 fetch vmaf https://github.com/Netflix/vmaf.git "$VMAF_TAG"
 fetch ffmpeg https://git.ffmpeg.org/ffmpeg.git "$FFMPEG_TAG"
+for patch in "${patches[@]}"; do
+  echo "==> Applying $(basename "$patch")"
+  git -C "$src/ffmpeg" apply "$PWD/$patch"
+done
 
 echo "==> Building zimg"
 (

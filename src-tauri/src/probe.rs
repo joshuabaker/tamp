@@ -109,6 +109,22 @@ pub fn probe(tools: &Tools, path: &Path) -> Result<MediaInfo> {
     parse(&json, container)
 }
 
+/// Reads a file whose name doesn't say what it is (such as the in-progress
+/// file), as `container`.
+pub fn probe_as(tools: &Tools, path: &Path, container: Container) -> Result<MediaInfo> {
+    let probe_args = args![
+        "-v",
+        "error",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        path
+    ];
+    let json = run_capture(&tools.ffprobe, &probe_args, "Reading the video")?;
+    parse(&json, container)
+}
+
 pub fn parse(json: &str, container: Container) -> Result<MediaInfo> {
     let root: Value = serde_json::from_str(json).map_err(|e| Error::Probe(e.to_string()))?;
     let streams = root["streams"].as_array().cloned().unwrap_or_default();
