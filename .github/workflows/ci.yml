@@ -18,10 +18,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Apple Silicon runners on the macOS versions Tamp supports in
-        # practice. (Tamp also targets macOS 13, which has no Apple Silicon
-        # runner; its builds are linked for 13 with MACOSX_DEPLOYMENT_TARGET.)
-        os: [macos-14, macos-15, macos-26]
+        # The Apple Silicon runners GitHub offers. Tamp also targets macOS
+        # 13 and 14, which no longer have them; builds are linked for 13
+        # with MACOSX_DEPLOYMENT_TARGET.
+        os: [macos-15, macos-26]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
