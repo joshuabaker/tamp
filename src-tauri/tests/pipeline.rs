@@ -636,6 +636,41 @@ fn make_dolby_vision(t: &Tools, dovi: &Path, dir: &Path, out: &Path) {
     );
 }
 
+/// Each frame's Dolby Vision metadata (RPU), extracted with dovi_tool.
+fn rpus(t: &Tools, dovi: &Path, dir: &Path, video: &Path, name: &str) -> Vec<u8> {
+    let hevc = dir.join(format!("{name}.hevc"));
+    let rpu = dir.join(format!("{name}-rpu.bin"));
+    ffmpeg(
+        t,
+        &[
+            "-i",
+            video.to_str().unwrap(),
+            "-map",
+            "0:v:0",
+            "-c:v",
+            "copy",
+            "-bsf:v",
+            "hevc_mp4toannexb",
+            "-f",
+            "hevc",
+            hevc.to_str().unwrap(),
+        ],
+    );
+    let status = Command::new(dovi)
+        .args([
+            "extract-rpu",
+            "-i",
+            hevc.to_str().unwrap(),
+            "-o",
+            rpu.to_str().unwrap(),
+        ])
+        .stdout(std::process::Stdio::null())
+        .status()
+        .unwrap();
+    assert!(status.success(), "dovi_tool extract-rpu failed");
+    std::fs::read(rpu).unwrap()
+}
+
 /// The Dolby Vision configuration record of the first video stream.
 fn dovi_record(t: &Tools, path: &Path) -> Option<Value> {
     let v = ffprobe_json(t, path, &["-show_streams", "-select_streams", "v:0"]);
@@ -685,7 +720,20 @@ fn iphone_dolby_vision_is_kept() {
     let record = dovi_record(&t, &output).expect("Dolby Vision configuration record");
     assert_eq!(record["dv_profile"], 8);
     assert_eq!(record["dv_bl_signal_compatibility_id"], 4);
-    // Every frame keeps its metadata: same frame count as the source.
+    // Every frame keeps its metadata: same frame count as the source...
     assert_eq!(frame_times(&t, &output).len(), frame_times(&t, &src).len());
+    // ...and, read back with dovi_tool, the very same metadata.
+    if let Some(dovi) = dovi_tool() {
+        assert_eq!(
+            rpus(&t, &dovi, &dir, &output, "out"),
+            rpus(&t, &dovi, &dir, &src, "src"),
+            "each frame's Dolby Vision metadata comes through unchanged"
+        );
+    }
+    assert_eq!(
+        probe::probe(&t, &output).unwrap().rotation,
+        source.rotation,
+        "rotation kept"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

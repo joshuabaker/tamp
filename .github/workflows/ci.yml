@@ -61,6 +61,12 @@ jobs:
           [ -x src-tauri/target/dovi_tool/bin/dovi_tool ] ||
             cargo install --locked --git https://github.com/quietvoid/dovi_tool.git --tag 2.3.4 --root src-tauri/target/dovi_tool dovi_tool
 
+      - name: Download a real iPhone Dolby Vision clip (from FFmpeg's test samples)
+        run: |
+          curl -fsSL https://fate-suite.ffmpeg.org/hevc/dv84.mov -o "$RUNNER_TEMP/dv84.mov"
+          echo "aaa9289a9755eaebd9962204f24a6acf8a19ff104657a3a79b6b1fa672993721  $RUNNER_TEMP/dv84.mov" | shasum -a 256 -c -
+          echo "TAMP_DV_FIXTURE=$RUNNER_TEMP/dv84.mov" >>"$GITHUB_ENV"
+
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
       - run: cargo test --manifest-path src-tauri/Cargo.toml

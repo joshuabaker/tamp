@@ -325,9 +325,14 @@ pub fn vmaf_args(
         .map(|n| n.get())
         .unwrap_or(4);
     let log = log.to_string_lossy().replace('\'', "");
+    // Frames are paired by position, not timestamp: the encode keeps every
+    // frame, but its timestamps can round differently (a Matroska sample
+    // stores milliseconds; 29.97 fps doesn't land on them), which paired
+    // some frames with their neighbours. `shortest` stops at the encode's
+    // last frame instead of repeating it against the rest of the original.
     let graph = format!(
-        "[0:v]{prep},setpts=PTS-STARTPTS[d];[1:v]{prep},setpts=PTS-STARTPTS[r];\
-         [d][r]libvmaf=model=version={}:log_fmt=json:log_path='{log}':n_threads={threads}",
+        "[0:v]{prep},settb=1,setpts=N[d];[1:v]{prep},settb=1,setpts=N[r];\
+         [d][r]libvmaf=model=version={}:log_fmt=json:log_path='{log}':n_threads={threads}:shortest=1",
         vmaf_model(info)
     );
     let mut a = args!["-noautorotate", "-i", distorted];
@@ -553,6 +558,25 @@ mod tests {
         i.hdr = Hdr::Hlg;
         let p = x265_params(&i);
         assert!(p.contains("transfer=arib-std-b67") && p.contains("colorprim=bt2020"));
+    }
+
+    #[test]
+    fn vmaf_pairs_frames_by_position_and_stops_with_the_encode() {
+        let i = info(1920, 1080, 29.97);
+        let a: Vec<String> = vmaf_args(
+            &i,
+            Path::new("/w/s.mkv"),
+            Path::new("/v/a.mov"),
+            Some((12.0, 60)),
+            Path::new("/w/v.json"),
+        )
+        .into_iter()
+        .map(|s| s.to_string_lossy().into_owned())
+        .collect();
+        let graph = &a[a.iter().position(|s| s == "-lavfi").unwrap() + 1];
+        assert_eq!(graph.matches("settb=1,setpts=N").count(), 2);
+        assert!(!graph.contains("PTS-STARTPTS"));
+        assert!(graph.contains("shortest=1"));
     }
 
     #[test]
