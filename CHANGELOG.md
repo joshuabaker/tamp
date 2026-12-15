@@ -13,3 +13,4 @@ The first release.
 - Add videos and folders by dropping them on the window or the Dock icon, or with Add Videos….
 - Skips videos that wouldn't save much, and can save next to the original, replace it (the original goes to the Trash once the new file is checked) or save to a custom location.
 - Updates itself.
+- Decides sooner when a video isn't worth compressing, so folders of already-efficient videos go faster.

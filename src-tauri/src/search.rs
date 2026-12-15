@@ -211,6 +211,34 @@ pub fn saving_percent(original: u64, new: u64) -> f64 {
     (original as f64 - new as f64) / original as f64 * 100.0
 }
 
+/// Whether the search can already tell the video isn't worth encoding, so
+/// it can stop early and skip it.
+///
+/// A higher CRF never makes a bigger file, and the CRF finally chosen is
+/// always lower than every attempt that missed the target (or, if none
+/// meets it, the search only goes lower). So the attempt with the lowest
+/// CRF among those that missed is the smallest the final file can be. If
+/// even that saves less than `min_saving`, no further attempt can change
+/// the decision. Returns that attempt's estimate, the best saving possible.
+pub fn hopeless(
+    attempts: &[Attempt],
+    target: f64,
+    duration: f64,
+    audio_bytes: u64,
+    original: u64,
+    min_saving: u8,
+) -> Option<Estimate> {
+    if min_saving == 0 {
+        return None;
+    }
+    let lowest_failing = attempts
+        .iter()
+        .filter(|a| a.score < target)
+        .min_by(|a, b| a.crf.total_cmp(&b.crf))?;
+    let best_possible = estimate(*lowest_failing, target, duration, audio_bytes, original);
+    should_skip(&best_possible, min_saving).then_some(best_possible)
+}
+
 /// True when the predicted saving is too small to be worth encoding.
 pub fn should_skip(estimate: &Estimate, min_saving: u8) -> bool {
     estimate.saving_percent < min_saving as f64
@@ -219,6 +247,87 @@ pub fn should_skip(estimate: &Estimate, min_saving: u8) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn sized(crf: f32, score: f64, bytes_per_second: f64) -> Attempt {
+        Attempt {
+            crf,
+            score,
+            bytes_per_second,
+        }
+    }
+
+    #[test]
+    fn hopeless_goes_by_the_lowest_failing_attempt() {
+        // 10 s, 1000-byte original: bytes_per_second * 10 is the size.
+        let a = [
+            sized(18.0, 96.0, 99.0), // passes: ignored
+            sized(22.0, 94.0, 95.0), // lowest failing: 95 * 10 = 950 (5% saving)
+            sized(28.0, 90.0, 40.0), // also fails, but a later choice can't be this small
+        ];
+        let est = hopeless(&a, 95.0, 10.0, 0, 1000, 10).expect("can't save 10%");
+        assert_eq!(est.crf, 22.0);
+        assert!(est.saving_percent < 10.0);
+        // A 4% minimum is met by that attempt, so the search goes on.
+        assert!(hopeless(&a, 95.0, 10.0, 0, 1000, 4).is_none());
+        // Never when skipping small savings is off, or nothing has failed yet.
+        assert!(hopeless(&a, 95.0, 10.0, 0, 1000, 0).is_none());
+        assert!(hopeless(&a[..1], 95.0, 10.0, 0, 1000, 50).is_none());
+    }
+
+    /// Runs the search the way the pipeline does, stopping early when
+    /// `hopeless` says so. Returns the rounds taken and whether it skipped.
+    fn run_search(
+        target: f64,
+        min_saving: u8,
+        early: bool,
+        curve: &impl Fn(f32) -> (f64, f64),
+    ) -> (usize, bool) {
+        let (duration, original) = (60.0, 6_000_000u64);
+        let mut attempts = Vec::new();
+        while let Some(crf) = next_crf(&attempts, target) {
+            let (score, bytes_per_second) = curve(crf);
+            attempts.push(sized(crf, score, bytes_per_second));
+            if early && hopeless(&attempts, target, duration, 0, original, min_saving).is_some() {
+                return (attempts.len(), true);
+            }
+        }
+        let chosen = best(&attempts, target).unwrap();
+        let est = estimate(chosen, target, duration, 0, original);
+        (attempts.len(), should_skip(&est, min_saving))
+    }
+
+    #[test]
+    fn stopping_early_never_skips_a_video_the_full_search_would_encode() {
+        // Videos from very compressible to already tight: quality falls and
+        // size shrinks with CRF, as with x265, at different rates.
+        let mut stopped_early = 0;
+        for efficiency in [0.3, 0.6, 1.0, 1.5, 2.5] {
+            for slope in [0.6, 1.0, 1.6] {
+                let curve = move |crf: f32| {
+                    let crf = crf as f64;
+                    let score = (100.0 - slope * (crf - 8.0).max(0.0) * 0.6).min(99.0);
+                    let bytes = 100_000.0 * efficiency * (-0.11 * (crf - 22.0)).exp();
+                    (score, bytes)
+                };
+                for target in [85.0, 90.0, 93.0, 95.0, 97.0] {
+                    for min_saving in [1, 5, 10, 25, 50] {
+                        let (full_rounds, full_skip) =
+                            run_search(target, min_saving, false, &curve);
+                        let (rounds, skip) = run_search(target, min_saving, true, &curve);
+                        assert_eq!(
+                            skip, full_skip,
+                            "same decision (efficiency {efficiency}, slope {slope}, target {target}, min {min_saving})"
+                        );
+                        assert!(rounds <= full_rounds);
+                        if rounds < full_rounds {
+                            stopped_early += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(stopped_early > 0, "the early stop does happen");
+    }
 
     fn attempt(crf: f32, score: f64) -> Attempt {
         Attempt {

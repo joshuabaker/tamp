@@ -193,6 +193,26 @@ fn run_inner(
             score: search::percentile(&scores, search::PERCENTILE),
             bytes_per_second: bytes as f64 / sample_seconds.max(0.001),
         });
+        // Stop as soon as no attempt to come could make it worth encoding.
+        if let Some(best_possible) = search::hopeless(
+            &attempts,
+            target,
+            info.duration,
+            audio_bytes(&info),
+            info.size,
+            settings.min_saving,
+        ) {
+            if ctx.job.is_cancelled() {
+                return Err(Error::Cancelled);
+            }
+            rep.estimate(&best_possible);
+            return Ok(Outcome::Skipped {
+                reason: SkipReason::TooSmall {
+                    saving_percent: best_possible.saving_percent,
+                    min_saving: settings.min_saving,
+                },
+            });
+        }
     }
     let chosen = search::best(&attempts, target).ok_or(Error::Tool {
         step: "Searching quality",

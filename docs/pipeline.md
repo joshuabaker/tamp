@@ -8,7 +8,7 @@ Each video goes through these steps. The queue runs one video at a time.
    - The target is a low VMAF percentile (around the 5th), not the mean, so the worst moments still look right.
    - 4K sources are scored with the 4K VMAF model.
    - HDR sources are tone-mapped to SDR the same way, original and encode alike, before scoring.
-3. **Skip check.** If the predicted saving is below the "Skip small savings" setting, the video is marked Skipped and not encoded.
+3. **Skip check.** If the predicted saving is below the "Skip small savings" setting, the video is marked Skipped and not encoded. The search stops early once that's certain: a higher CRF never makes a bigger file, so if even the lowest-CRF attempt that missed the target saves too little, no later attempt can, and the video is skipped without finishing the search.
 4. **Full encode**, following the Apple playback rules below.
 5. **Verify.** The whole output is scored with VMAF. If it isn't smaller than the original, it's deleted and the video is marked Skipped ("no saving").
 6. **Dolby Vision.** For profile 8 (iPhones record 8.4), each frame's Dolby Vision metadata is carried through the encode, and the file keeps its Dolby Vision configuration record. Tamp checks the result; if Dolby Vision didn't survive, it's removed and the video is saved as plain HLG (or HDR10), and its details say why. Other profiles are saved as their base layer, with a note.
