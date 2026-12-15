@@ -3,7 +3,14 @@ name: CI
 on:
   push:
     branches: [main]
+    # Docs-only changes don't need a run (macOS minutes count ten times).
+    paths-ignore: ["**/*.md", "docs/**"]
   pull_request:
+    paths-ignore: ["**/*.md", "docs/**"]
+  # Run by hand from the Actions tab.
+  workflow_dispatch:
+  # Run by the release workflow, which only builds once these pass.
+  workflow_call:
 
 permissions:
   contents: read
@@ -18,10 +25,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The Apple Silicon runners GitHub offers. Tamp also targets macOS
-        # 13 and 14, which no longer have them; builds are linked for 13
-        # with MACOSX_DEPLOYMENT_TARGET.
-        os: [macos-15, macos-26]
+        # One Apple Silicon runner, the same one releases build on, to save
+        # minutes. Tamp also targets macOS 13 and 14 (no longer offered as
+        # Apple Silicon runners); builds are linked for 13 with
+        # MACOSX_DEPLOYMENT_TARGET. Add macos-26 here once GitHub reliably
+        # has capacity for it.
+        os: [macos-15]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -48,6 +57,7 @@ jobs:
           path: |
             src-tauri/target/ffmpeg/bin
             src-tauri/target/ffmpeg/VERSIONS
+          # Shared with the release workflow, so a release reuses this build.
           key: ffmpeg-${{ matrix.os }}-${{ hashFiles('scripts/build-ffmpeg.sh', 'scripts/ffmpeg-versions.sh', 'scripts/ffmpeg-patches/*') }}
       - run: scripts/setup-sidecars.sh
 

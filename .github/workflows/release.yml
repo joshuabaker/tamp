@@ -9,7 +9,15 @@ permissions:
   contents: write
 
 jobs:
+  # The full CI suite on the tagged commit. Nothing is built or published
+  # unless every check and test passes.
+  test:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   release:
+    needs: test
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v5
@@ -57,7 +65,7 @@ jobs:
           path: |
             src-tauri/target/ffmpeg/bin
             src-tauri/target/ffmpeg/VERSIONS
-          key: ffmpeg-release-${{ hashFiles('scripts/build-ffmpeg.sh', 'scripts/ffmpeg-versions.sh', 'scripts/ffmpeg-patches/*') }}
+          key: ffmpeg-macos-15-${{ hashFiles('scripts/build-ffmpeg.sh', 'scripts/ffmpeg-versions.sh', 'scripts/ffmpeg-patches/*') }}
       - run: scripts/setup-sidecars.sh
 
       - name: List the open-source components built in
