@@ -138,6 +138,6 @@ zimg:
   0. You just DO WHAT THE FUCK YOU WANT TO.
 
 Rust crates and npm packages compiled into Tamp (Tauri, React, Zustand and
-their dependencies) are under permissive licences such as MIT and
-Apache-2.0. A generated list of them will be added before the first
-distributed build.
+their dependencies) are under permissive licences such as MIT, Apache-2.0
+and MPL-2.0. Each release lists them, with their licence texts, in the app
+as licenses/dependencies.txt (made by scripts/dependency-licences.py).

@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Apple Silicon runners on the macOS versions Tamp supports in
+        # practice. (Tamp also targets macOS 13, which has no Apple Silicon
+        # runner; its builds are linked for 13 with MACOSX_DEPLOYMENT_TARGET.)
+        os: [macos-14, macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      # The Rust crate embeds the built front end, so it has to exist.
+      - run: pnpm build
+
+      - name: Install build tools for ffmpeg
+        run: brew install cmake nasm meson ninja pkgconf autoconf automake libtool
+      - name: Cache the ffmpeg build
+        uses: actions/cache@v4
+        with:
+          path: |
+            src-tauri/target/ffmpeg/bin
+            src-tauri/target/ffmpeg/VERSIONS
+          key: ffmpeg-${{ matrix.os }}-${{ hashFiles('scripts/build-ffmpeg.sh', 'scripts/ffmpeg-versions.sh', 'scripts/ffmpeg-patches/*') }}
+      - run: scripts/setup-sidecars.sh
+
+      - name: Cache dovi_tool (for the Dolby Vision test)
+        uses: actions/cache@v4
+        with:
+          path: src-tauri/target/dovi_tool
+          key: dovi_tool-2.3.4-${{ matrix.os }}
+      - name: Install dovi_tool
+        run: |
+          [ -x src-tauri/target/dovi_tool/bin/dovi_tool ] ||
+            cargo install --locked --git https://github.com/quietvoid/dovi_tool.git --tag 2.3.4 --root src-tauri/target/dovi_tool dovi_tool
+
+      - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+      - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+      - run: cargo test --manifest-path src-tauri/Cargo.toml

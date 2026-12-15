@@ -3,7 +3,8 @@
 # GPL build for Apple Silicon with libx265 (10-bit), libvmaf and libzimg.
 # They link only to macOS's own system libraries, so they work on any Mac
 # running macOS 13 or later. Sources come from each project's official
-# repository at the pinned tags below; THIRD_PARTY_NOTICES lists them.
+# repository at the tags pinned in scripts/ffmpeg-versions.sh;
+# THIRD_PARTY_NOTICES lists them.
 # Tamp's own changes to ffmpeg are the patches in scripts/ffmpeg-patches/.
 #
 # Output: src-tauri/target/ffmpeg/bin/{ffmpeg,ffprobe}, plus
@@ -15,12 +16,8 @@
 # pkg-config autoconf automake libtool).
 set -euo pipefail
 
-FFMPEG_TAG=n9.1
-X265_TAG=4.2
-VMAF_TAG=v3.2.1
-ZIMG_TAG=release-3.0.6
-
 cd "$(dirname "$0")/.."
+source scripts/ffmpeg-versions.sh
 root="$PWD/src-tauri/target/ffmpeg"
 src="$root/src"
 prefix="$root/prefix"
@@ -60,10 +57,10 @@ fetch() { # name repo tag
   git -C "$src/$1" rev-parse HEAD >"$src/$1.commit"
 }
 
-fetch zimg https://github.com/sekrit-twc/zimg.git "$ZIMG_TAG"
-fetch x265 https://bitbucket.org/multicoreware/x265_git.git "$X265_TAG"
-fetch vmaf https://github.com/Netflix/vmaf.git "$VMAF_TAG"
-fetch ffmpeg https://git.ffmpeg.org/ffmpeg.git "$FFMPEG_TAG"
+fetch zimg "$ZIMG_REPO" "$ZIMG_TAG"
+fetch x265 "$X265_REPO" "$X265_TAG"
+fetch vmaf "$VMAF_REPO" "$VMAF_TAG"
+fetch ffmpeg "$FFMPEG_REPO" "$FFMPEG_TAG"
 for patch in "${patches[@]}"; do
   echo "==> Applying $(basename "$patch")"
   git -C "$src/ffmpeg" apply "$PWD/$patch"
