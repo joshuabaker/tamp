@@ -5,7 +5,7 @@
 use std::sync::Mutex;
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 use crate::macos;
@@ -41,7 +41,7 @@ impl Default for Updates {
 
 /// Updates are configured only once the updater's public key is in
 /// tauri.conf.json. Without it the menu item is hidden and nothing checks.
-pub fn configured(app: &AppHandle) -> bool {
+pub fn configured<R: Runtime>(app: &AppHandle<R>) -> bool {
     app.config()
         .plugins
         .0
@@ -51,14 +51,14 @@ pub fn configured(app: &AppHandle) -> bool {
         .is_some_and(|k| !k.trim().is_empty())
 }
 
-fn queue_running(app: &AppHandle) -> bool {
+fn queue_running<R: Runtime>(app: &AppHandle<R>) -> bool {
     app.state::<std::sync::Arc<crate::queue::Queue>>()
         .snapshot()
         .running
 }
 
-fn alert(
-    app: &AppHandle,
+fn alert<R: Runtime>(
+    app: &AppHandle<R>,
     title: &str,
     info: &str,
     buttons: &[&str],
@@ -78,7 +78,7 @@ fn alert(
 
 /// Looks for a newer version and downloads it. Manual checks also say when
 /// there's nothing new or the check failed; automatic ones stay quiet.
-pub fn check(app: &AppHandle, manual: bool) {
+pub fn check<R: Runtime>(app: &AppHandle<R>, manual: bool) {
     if !configured(app) {
         return;
     }
@@ -176,7 +176,7 @@ pub fn check(app: &AppHandle, manual: bool) {
 }
 
 /// Asks to install the downloaded update.
-fn ask(app: &AppHandle) {
+fn ask<R: Runtime>(app: &AppHandle<R>) {
     let (version, notes) = {
         let updates = app.state::<Updates>();
         let mut state = updates.0.lock().unwrap();
@@ -215,7 +215,7 @@ fn ask(app: &AppHandle) {
     );
 }
 
-fn install_now_or_later(app: &AppHandle) {
+fn install_now_or_later<R: Runtime>(app: &AppHandle<R>) {
     let updates = app.state::<Updates>();
     let mut state = updates.0.lock().unwrap();
     let State::Ready { .. } = &*state else {
@@ -232,7 +232,7 @@ fn install_now_or_later(app: &AppHandle) {
     install(app, *update, bytes);
 }
 
-fn install(app: &AppHandle, update: Update, bytes: Vec<u8>) {
+fn install<R: Runtime>(app: &AppHandle<R>, update: Update, bytes: Vec<u8>) {
     match update.install(&bytes) {
         Ok(()) => app.restart(),
         Err(_) => alert(
@@ -247,7 +247,7 @@ fn install(app: &AppHandle, update: Update, bytes: Vec<u8>) {
 
 /// Called when the queue finishes: installs an update that was waiting for
 /// it, or asks about one found while it was running.
-pub fn after_queue(app: &AppHandle) {
+pub fn after_queue<R: Runtime>(app: &AppHandle<R>) {
     // A new run may already have started (Start pressed, or a video added
     // with "Start automatically" on); installing would cut it off.
     if queue_running(app) {
@@ -275,7 +275,10 @@ pub fn after_queue(app: &AppHandle) {
 
 /// Checks a few seconds after launch and then once a day, while "Check for
 /// updates" is on.
-pub fn start_daily_checks(app: &AppHandle, enabled: impl Fn(&AppHandle) -> bool + Send + 'static) {
+pub fn start_daily_checks<R: Runtime>(
+    app: &AppHandle<R>,
+    enabled: impl Fn(&AppHandle<R>) -> bool + Send + 'static,
+) {
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(5));

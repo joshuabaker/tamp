@@ -39,6 +39,7 @@ Before you call a change done, run the lint, typecheck and test commands for eac
 ## Testing
 
 - Pipeline tests (`src-tauri/tests/pipeline.rs`) generate short clips with ffmpeg covering SDR, HLG (with audio), 4K60, variable frame rate and iPhone Dolby Vision (profile 8.4). The Dolby Vision clip's metadata is made with dovi_tool, a test-only tool that isn't bundled: install it with `cargo install --locked --git https://github.com/quietvoid/dovi_tool.git --tag 2.3.4 --root src-tauri/target/dovi_tool dovi_tool`, or set `TAMP_DOVI_TOOL`. `TAMP_DV_FIXTURE` can point at a real iPhone clip instead.
+- Queue flow tests (`flow_tests` in `src-tauri/src/queue.rs`) run the real queue on Tauri's mock runtime with stand-in ffmpeg and ffprobe scripts: start, pause, resume, cancel, re-add, remove and Start automatically, checking the main button never shows Pause over a stuck queue. Add one whenever you change how the queue starts, stops or picks the next video.
 - Tests that need the sidecars or the clips skip with a clear message when those are missing, so that `cargo test` stays usable without them.
 - Keep the fast unit tests (CRF interpolation, percentile maths, skip check, output naming, folder-scan filters) free of ffmpeg so they run in milliseconds.
 - Manual playback checks on a Mac, an iPhone and an Apple TV are in [docs/playback-tests.md](docs/playback-tests.md). Update that checklist whenever muxing, tagging or metadata handling changes.

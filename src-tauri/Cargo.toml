@@ -43,3 +43,7 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+[dev-dependencies]
+# The mock runtime, for testing the queue without a window.
+tauri = { version = "2", features = ["test"] }

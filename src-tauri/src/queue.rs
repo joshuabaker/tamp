@@ -9,7 +9,7 @@ use std::process::{Child, Command};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::pipeline::{self, Context, Outcome, Rates, Reporter, SkipReason, Stage};
 use crate::probe::{self, MediaInfo};
@@ -254,7 +254,7 @@ impl Queue {
         self.state.lock().unwrap().pending.is_some()
     }
 
-    pub fn emit(&self, app: &AppHandle) {
+    pub fn emit<R: Runtime>(&self, app: &AppHandle<R>) {
         *self.last_emit.lock().unwrap() = Instant::now();
         // File > Add videos… is greyed out while the folder question waits.
         // Only touch the menu when that changes, not on every progress tick.
@@ -287,7 +287,7 @@ impl Queue {
     }
 
     /// Emits at most every 250 ms, for progress updates.
-    fn emit_throttled(&self, app: &AppHandle) {
+    fn emit_throttled<R: Runtime>(&self, app: &AppHandle<R>) {
         let due = self.last_emit.lock().unwrap().elapsed() > Duration::from_millis(250);
         if due {
             self.emit(app);
@@ -309,7 +309,7 @@ impl Queue {
 
     /// Changes the app's settings and saves them. Videos already compressing
     /// or done keep the settings they started with.
-    pub fn set_settings(&self, app: &AppHandle, settings: Settings) {
+    pub fn set_settings<R: Runtime>(&self, app: &AppHandle<R>, settings: Settings) {
         let mut settings = settings.clamped();
         if settings.notify && !self.settings().notify {
             use crate::notify::Permission;
@@ -345,7 +345,7 @@ impl Queue {
 
     /// Adds files and folders. Folders with subfolders may need the
     /// "Include subfolders?" answer first; scanning waits for it.
-    pub fn add_paths(self: &Arc<Self>, app: &AppHandle, paths: Vec<PathBuf>) {
+    pub fn add_paths<R: Runtime>(self: &Arc<Self>, app: &AppHandle<R>, paths: Vec<PathBuf>) {
         if self.asking() {
             return;
         }
@@ -398,7 +398,7 @@ impl Queue {
 
     /// Asks "Include subfolders?" about the next folder, in a standard macOS
     /// alert on the main window.
-    fn ask_about_folder(self: &Arc<Self>, app: &AppHandle) {
+    fn ask_about_folder<R: Runtime>(self: &Arc<Self>, app: &AppHandle<R>) {
         let Some(prompt) = self.snapshot().prompt else {
             return;
         };
@@ -434,9 +434,9 @@ impl Queue {
     }
 
     /// Records the answer to the "Include subfolders?" prompt.
-    pub fn answer_prompt(
+    pub fn answer_prompt<R: Runtime>(
         self: &Arc<Self>,
-        app: &AppHandle,
+        app: &AppHandle<R>,
         choice: PromptChoice,
         apply_to_all: bool,
     ) {
@@ -475,7 +475,7 @@ impl Queue {
         }
     }
 
-    fn scan_and_add(self: &Arc<Self>, app: &AppHandle, add: PendingAdd) {
+    fn scan_and_add<R: Runtime>(self: &Arc<Self>, app: &AppHandle<R>, add: PendingAdd) {
         let is_package = |p: &Path| macos::is_package(p);
         let mut existing: HashSet<PathBuf> = self
             .state
@@ -529,7 +529,7 @@ impl Queue {
     }
 
     /// Reads format details and makes thumbnails for newly added items.
-    fn analyse(&self, app: &AppHandle, ids: Vec<u64>) {
+    fn analyse<R: Runtime>(&self, app: &AppHandle<R>, ids: Vec<u64>) {
         let Ok(tools) = &self.shared.tools else {
             return;
         };
@@ -567,7 +567,7 @@ impl Queue {
         }
     }
 
-    pub fn remove(&self, app: &AppHandle, ids: &[u64]) {
+    pub fn remove<R: Runtime>(&self, app: &AppHandle<R>, ids: &[u64]) {
         self.state
             .lock()
             .unwrap()
@@ -579,13 +579,13 @@ impl Queue {
 
     /// Moves a waiting item before `before` (another waiting item), or after
     /// the last waiting item.
-    pub fn move_item(&self, app: &AppHandle, id: u64, before: Option<u64>) {
+    pub fn move_item<R: Runtime>(&self, app: &AppHandle<R>, id: u64, before: Option<u64>) {
         reorder(&mut self.state.lock().unwrap().items, id, before);
         self.emit(app);
     }
 
     /// Puts a failed item back in line, where it was.
-    pub fn retry(&self, app: &AppHandle, id: u64) {
+    pub fn retry<R: Runtime>(&self, app: &AppHandle<R>, id: u64) {
         self.with_item(id, |item| {
             if item.status == Status::Failed {
                 item.status = Status::Waiting;
@@ -603,7 +603,7 @@ impl Queue {
 
     /// Runs a done video again with the current settings. Its new file
     /// replaces the earlier one once it has been checked.
-    pub fn redo(&self, app: &AppHandle, id: u64) {
+    pub fn redo<R: Runtime>(&self, app: &AppHandle<R>, id: u64) {
         let current = self.settings().resolve();
         self.with_item(id, |item| {
             if !can_redo(item, &current) {
@@ -624,7 +624,7 @@ impl Queue {
     }
 
     /// Clears every done and skipped video from the list.
-    pub fn clean_up(&self, app: &AppHandle) {
+    pub fn clean_up<R: Runtime>(&self, app: &AppHandle<R>) {
         self.state.lock().unwrap().items.retain(|i| {
             !matches!(
                 i.status,
@@ -636,7 +636,7 @@ impl Queue {
 
     /// Cancels a waiting or compressing video. A compressing one stops at
     /// once and the queue moves on to the next.
-    pub fn cancel(&self, app: &AppHandle, id: u64) {
+    pub fn cancel<R: Runtime>(&self, app: &AppHandle<R>, id: u64) {
         {
             let mut st = self.state.lock().unwrap();
             let Some(item) = st.items.iter_mut().find(|i| i.id == id) else {
@@ -677,7 +677,7 @@ impl Queue {
 
     /// Puts a cancelled video back at the bottom of the queue, as if it had
     /// just been added.
-    pub fn requeue(self: &Arc<Self>, app: &AppHandle, id: u64) {
+    pub fn requeue<R: Runtime>(self: &Arc<Self>, app: &AppHandle<R>, id: u64) {
         {
             let resolved = self.settings().resolve();
             let mut st = self.state.lock().unwrap();
@@ -716,7 +716,7 @@ impl Queue {
 
     // Running
 
-    pub fn start(self: &Arc<Self>, app: &AppHandle) {
+    pub fn start<R: Runtime>(self: &Arc<Self>, app: &AppHandle<R>) {
         if self.shared.tools.is_err() {
             return;
         }
@@ -753,20 +753,20 @@ impl Queue {
 
     /// Starts the queue if "Start automatically" is on and something is
     /// waiting. A paused queue stays paused.
-    pub fn start_if_automatic(self: &Arc<Self>, app: &AppHandle) {
+    pub fn start_if_automatic<R: Runtime>(self: &Arc<Self>, app: &AppHandle<R>) {
         let idle = !self.state.lock().unwrap().running;
         if idle && self.settings().start_automatically {
             self.start(app);
         }
     }
 
-    pub fn pause(&self, app: &AppHandle) {
+    pub fn pause<R: Runtime>(&self, app: &AppHandle<R>) {
         self.state.lock().unwrap().paused = true;
         self.job.pause();
         self.emit(app);
     }
 
-    pub fn resume(&self, app: &AppHandle) {
+    pub fn resume<R: Runtime>(&self, app: &AppHandle<R>) {
         self.state.lock().unwrap().paused = false;
         self.job.resume();
         self.wake.notify_all();
@@ -787,7 +787,7 @@ impl Queue {
         self.wake.notify_all();
     }
 
-    fn work(&self, app: &AppHandle) {
+    fn work<R: Runtime>(&self, app: &AppHandle<R>) {
         let tools = self
             .shared
             .tools
@@ -951,14 +951,14 @@ impl Queue {
         }
     }
 
-    fn finish_run(&self, app: &AppHandle) {
+    fn finish_run<R: Runtime>(&self, app: &AppHandle<R>) {
         let end = end_run(&mut self.state.lock().unwrap());
         self.after_run(app, end);
     }
 
     /// Everything after a run's state has been cleared: the update that was
     /// waiting, and the "done" notification.
-    fn after_run(&self, app: &AppHandle, (done, saved, had_run, closed): RunEnd) {
+    fn after_run<R: Runtime>(&self, app: &AppHandle<R>, (done, saved, had_run, closed): RunEnd) {
         if closed {
             return;
         }
@@ -1002,9 +1002,9 @@ fn end_run(st: &mut State) -> RunEnd {
     )
 }
 
-struct ItemReporter<'a> {
+struct ItemReporter<'a, R: Runtime> {
     queue: &'a Queue,
-    app: &'a AppHandle,
+    app: &'a AppHandle<R>,
     id: u64,
     stage: Option<Stage>,
     stage_started: Instant,
@@ -1013,7 +1013,7 @@ struct ItemReporter<'a> {
     rates: Option<Rates>,
 }
 
-impl Reporter for ItemReporter<'_> {
+impl<R: Runtime> Reporter for ItemReporter<'_, R> {
     fn stage(&mut self, stage: Stage, progress: f64) {
         let changed = self.stage != Some(stage);
         if changed {
@@ -1081,7 +1081,7 @@ impl Reporter for ItemReporter<'_> {
 
 /// A File menu item by id. `Menu::get` only looks at the menu bar itself,
 /// so search inside each submenu.
-fn menu_item(app: &AppHandle, id: &str) -> Option<tauri::menu::MenuItem<tauri::Wry>> {
+fn menu_item<R: Runtime>(app: &AppHandle<R>, id: &str) -> Option<tauri::menu::MenuItem<R>> {
     let menu = app.menu()?;
     menu.items().ok()?.into_iter().find_map(|top| {
         top.as_submenu()
@@ -1324,5 +1324,280 @@ mod tests {
     fn formats_bytes() {
         assert_eq!(format_bytes(1_180_000_000), "1.18 GB");
         assert_eq!(format_bytes(25_400_000), "25 MB");
+    }
+}
+
+/// The queue's start, pause, cancel and re-add flows, run against a mock
+/// Tauri app and stand-in ffmpeg and ffprobe scripts: ffprobe describes a
+/// ten-minute 1080p video, and ffmpeg "encodes" by sleeping until it's
+/// stopped, so a video stays Compressing for as long as a test needs.
+#[cfg(test)]
+mod flow_tests {
+    use super::*;
+    use crate::updates::Updates;
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tauri::test::{MockRuntime, mock_app};
+
+    const PROBE_JSON: &str = r#"{"streams": [{"index": 0, "codec_name": "mpeg4", "profile": "Simple Profile", "codec_type": "video", "codec_tag_string": "mp4v", "width": 1920, "height": 1080, "pix_fmt": "yuv420p", "r_frame_rate": "30/1", "avg_frame_rate": "30/1", "time_base": "1/15360", "start_time": "0.000000", "duration": "600.0", "bit_rate": "5838864", "nb_frames": "30"}, {"index": 1, "codec_name": "aac", "profile": "LC", "codec_type": "audio", "codec_tag_string": "mp4a", "sample_rate": "44100", "channels": 1, "r_frame_rate": "0/0", "avg_frame_rate": "0/0", "time_base": "1/44100", "start_time": "0.000000", "duration": "600.0", "bit_rate": "66578", "nb_frames": "45"}], "format": {"format_name": "mov,mp4,m4a,3gp,3g2,mj2", "duration": "600.0", "size": "500000000", "bit_rate": "5927480"}}"#;
+
+    struct Fixture {
+        app: tauri::App<MockRuntime>,
+        queue: Arc<Queue>,
+        dir: PathBuf,
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            self.queue.shutdown();
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    fn script(path: &Path, body: &str) {
+        std::fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    fn fixture(start_automatically: bool) -> Fixture {
+        static N: AtomicUsize = AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "tamp-queue-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::SeqCst)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("bin")).unwrap();
+        let ffprobe = dir.join("bin/ffprobe");
+        let ffmpeg = dir.join("bin/ffmpeg");
+        script(&ffprobe, &format!("cat <<'JSON'\n{PROBE_JSON}\nJSON"));
+        // Thumbnails (one frame to a .jpg) finish at once; anything else
+        // runs until it's stopped. exec, so signals reach the sleep itself.
+        script(
+            &ffmpeg,
+            r#"for last; do :; done
+case "$last" in *.jpg) : > "$last"; exit 0;; esac
+exec sleep 30"#,
+        );
+        let shared = Arc::new(Shared {
+            tools: Ok(Tools { ffmpeg, ffprobe }),
+            encode: Mutex::new(()),
+            rates: Mutex::new(None),
+            settings_file: dir.join("settings.json"),
+            cache_dir: dir.join("cache"),
+            log_file: dir.join("failures.log"),
+        });
+        let settings = Settings {
+            start_automatically,
+            keep_awake: false,
+            notify: false,
+            check_updates: false,
+            ..Settings::defaults(false)
+        };
+        let queue = Arc::new(Queue::new("test", settings, shared));
+        let app = mock_app();
+        app.manage(Arc::clone(&queue));
+        app.manage(Updates::default());
+        Fixture { app, queue, dir }
+    }
+
+    impl Fixture {
+        fn add(&self, names: &[&str]) {
+            let videos = self.dir.join("videos");
+            std::fs::create_dir_all(&videos).unwrap();
+            let paths = names
+                .iter()
+                .map(|n| {
+                    let p = videos.join(n);
+                    std::fs::write(&p, b"not really a video").unwrap();
+                    p
+                })
+                .collect();
+            self.queue.add_paths(self.app.handle(), paths);
+            self.wait("videos added", |s| s.items.len() >= names.len());
+        }
+
+        fn status(&self, name: &str) -> Status {
+            let s = self.queue.snapshot();
+            s.items.iter().find(|i| i.name == name).unwrap().status
+        }
+
+        fn id(&self, name: &str) -> u64 {
+            let s = self.queue.snapshot();
+            s.items.iter().find(|i| i.name == name).unwrap().id
+        }
+
+        /// Waits up to 5 seconds for `done`.
+        fn wait(&self, what: &str, done: impl Fn(&Snapshot) -> bool) -> Snapshot {
+            let until = Instant::now() + Duration::from_secs(5);
+            loop {
+                let s = self.queue.snapshot();
+                if done(&s) {
+                    return s;
+                }
+                assert!(
+                    Instant::now() < until,
+                    "timed out waiting for {what}: {s:?}"
+                );
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+
+        /// What the window's main button would offer must match what's
+        /// happening: never "running" with nothing compressing while a video
+        /// waits, which shows Pause over a queue that's stuck.
+        fn assert_consistent(&self) {
+            let s = self.queue.snapshot();
+            let compressing = s.items.iter().any(|i| i.status == Status::Compressing);
+            let waiting = s.items.iter().any(|i| i.status == Status::Waiting);
+            assert!(
+                !(s.running && !s.paused && waiting && !compressing),
+                "running with a video waiting and none compressing: {s:?}"
+            );
+            assert!(
+                !compressing || s.running,
+                "compressing while not running: {s:?}"
+            );
+        }
+
+        /// Checks consistency repeatedly over `ms`, once things settle.
+        fn assert_stays_consistent(&self, ms: u64) {
+            let until = Instant::now() + Duration::from_millis(ms);
+            while Instant::now() < until {
+                self.assert_consistent();
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+    }
+
+    #[test]
+    fn start_compresses_and_cancel_ends_the_run() {
+        let f = fixture(false);
+        f.add(&["a.mov"]);
+        assert_eq!(f.status("a.mov"), Status::Waiting);
+        assert!(!f.queue.snapshot().running, "doesn't start on its own");
+
+        f.queue.start(f.app.handle());
+        f.wait("compressing", |s| {
+            s.running && s.items[0].status == Status::Compressing
+        });
+
+        f.queue.cancel(f.app.handle(), f.id("a.mov"));
+        // Shown as cancelled straight away, then the run ends.
+        assert_eq!(f.status("a.mov"), Status::Cancelled);
+        f.wait("run to end", |s| !s.running);
+        f.assert_stays_consistent(200);
+    }
+
+    #[test]
+    fn re_adding_a_cancelled_video_never_leaves_pause_over_a_waiting_one() {
+        let f = fixture(false);
+        f.add(&["a.mov"]);
+        f.queue.start(f.app.handle());
+        f.wait("compressing", |s| s.items[0].status == Status::Compressing);
+        let id = f.id("a.mov");
+        f.queue.cancel(f.app.handle(), id);
+        f.queue.requeue(f.app.handle(), id);
+        // Either the run picks it up again, or the run ends and it waits
+        // for Start. Never Pause with it just waiting.
+        f.wait("settled", |s| {
+            let st = s.items[0].status;
+            (s.running && st == Status::Compressing) || (!s.running && st == Status::Waiting)
+        });
+        f.assert_stays_consistent(300);
+    }
+
+    #[test]
+    fn start_automatically_starts_what_is_added() {
+        let f = fixture(true);
+        f.add(&["a.mov"]);
+        f.wait("auto start", |s| {
+            s.running && s.items[0].status == Status::Compressing
+        });
+        // Re-adding after a cancel starts it again too.
+        let id = f.id("a.mov");
+        f.queue.cancel(f.app.handle(), id);
+        f.wait("run to end", |s| !s.running);
+        f.queue.requeue(f.app.handle(), id);
+        f.wait("auto restart", |s| {
+            s.running && s.items[0].status == Status::Compressing
+        });
+        f.assert_stays_consistent(200);
+    }
+
+    #[test]
+    fn cancelling_one_video_moves_on_without_touching_the_next() {
+        let f = fixture(false);
+        f.add(&["a.mov", "b.mov"]);
+        f.queue.start(f.app.handle());
+        f.wait("a compressing", |s| {
+            s.items[0].status == Status::Compressing
+        });
+        f.queue.cancel(f.app.handle(), f.id("a.mov"));
+        f.wait("b compressing", |s| {
+            s.items[1].status == Status::Compressing
+        });
+        // b keeps going: not stopped by a's cancel, not put back to waiting.
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(f.status("b.mov"), Status::Compressing);
+        assert_eq!(f.status("a.mov"), Status::Cancelled);
+        assert!(!f.queue.job.is_cancelled());
+        f.assert_consistent();
+    }
+
+    #[test]
+    fn pause_holds_the_run_and_cancelling_everything_ends_it() {
+        let f = fixture(false);
+        f.add(&["a.mov", "b.mov"]);
+        f.queue.start(f.app.handle());
+        f.wait("compressing", |s| s.items[0].status == Status::Compressing);
+        f.queue.pause(f.app.handle());
+        assert!(f.queue.snapshot().paused);
+        f.queue.resume(f.app.handle());
+        assert!(!f.queue.snapshot().paused);
+        f.queue.pause(f.app.handle());
+        f.queue.cancel(f.app.handle(), f.id("a.mov"));
+        f.queue.cancel(f.app.handle(), f.id("b.mov"));
+        // Nothing left: the paused run ends instead of waiting forever.
+        f.wait("run to end", |s| !s.running && !s.paused);
+        f.assert_stays_consistent(200);
+    }
+
+    #[test]
+    fn a_compressing_video_cant_be_removed() {
+        let f = fixture(false);
+        f.add(&["a.mov", "b.mov"]);
+        f.queue.start(f.app.handle());
+        f.wait("compressing", |s| s.items[0].status == Status::Compressing);
+        f.queue
+            .remove(f.app.handle(), &[f.id("a.mov"), f.id("b.mov")]);
+        let s = f.queue.snapshot();
+        assert_eq!(s.items.len(), 1, "only the waiting one goes");
+        assert_eq!(s.items[0].status, Status::Compressing);
+    }
+
+    #[test]
+    fn videos_added_during_a_run_join_it() {
+        let f = fixture(false);
+        f.add(&["a.mov"]);
+        f.queue.start(f.app.handle());
+        f.wait("compressing", |s| s.items[0].status == Status::Compressing);
+        f.add(&["a.mov", "b.mov"]);
+        let s = f.queue.snapshot();
+        assert_eq!(s.items.len(), 2, "a.mov isn't added twice");
+        assert_eq!(f.status("b.mov"), Status::Waiting);
+        f.queue.cancel(f.app.handle(), f.id("a.mov"));
+        f.wait("b compressing", |s| {
+            s.items[1].status == Status::Compressing
+        });
+        f.assert_consistent();
+    }
+
+    #[test]
+    fn snapshots_are_numbered_in_order() {
+        let f = fixture(false);
+        let a = f.queue.snapshot().seq;
+        let b = f.queue.snapshot().seq;
+        assert!(b > a);
     }
 }
