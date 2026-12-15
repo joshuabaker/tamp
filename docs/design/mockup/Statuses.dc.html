@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Status icons and tooltips</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+@font-face{font-family:Allo;font-style:normal;font-weight:100 900;font-display:swap;src:url(/_blob/6fb07295a8fc087582d8fbbba9f073ff) format("woff2")}
+body{margin:0}
+.w{--bg:#FFFFFF;--sel:#F2F2F2;--fill:#E6E6E6;--edge:rgba(0,0,0,.1);--edge2:rgba(0,0,0,.18);--ctl:rgba(0,0,0,.26);--div:rgba(0,0,0,.12);--faint:#A6A6A6;--soft:#737373;--text:#1A1A1A;--btn:#1A1A1A;--btnt:#FFFFFF;--shade:rgba(0,0,0,.24);--ok:#19B359;--prog:#3879FA;--bad:#E83030;--skip:#8C8C8C;--b1:rgba(0,0,0,.15);--b2:rgba(0,0,0,.2);--bh1:rgba(0,0,0,.2);--bh2:rgba(0,0,0,.25);--surf:var(--bg);--icg:#FFFFFF;--ctlfill:linear-gradient(transparent,transparent);--barbg:var(--bg);--barline:var(--div);--barhl:transparent;--bf:rgba(0,0,0,.4);--btnh:#333333;--btnp:#4D4D4D;--bsh:0 1px 0 rgba(0,0,0,.02);--popsh:0 4px 12px rgba(0,0,0,.2);--tip:#1A1A1A;--tipt:#FFFFFF;--tips:#A6A6A6;font-family:Allo,system-ui,-apple-system,sans-serif;font-size:13px;line-height:16px;-webkit-font-smoothing:antialiased;color:var(--text);background:var(--bg);box-sizing:border-box;position:relative;overflow:hidden;border-radius:16px}
+.w.dark{--bg:#0D0D0D;--sel:#1A1A1A;--fill:#333333;--edge:rgba(255,255,255,.1);--edge2:rgba(255,255,255,.18);--ctl:rgba(255,255,255,.26);--div:rgba(255,255,255,.12);--faint:#666666;--soft:#999999;--text:#FFFFFF;--btn:#FFFFFF;--btnt:#1A1A1A;--shade:rgba(0,0,0,.5);--prog:#6699FF;--skip:#999999;--b1:rgba(255,255,255,.18);--b2:rgba(255,255,255,.14);--bh1:rgba(255,255,255,.23);--bh2:rgba(255,255,255,.19);--ctlfill:linear-gradient(rgba(255,255,255,.05),rgba(255,255,255,.05));--icg:#0D0D0D;--barbg:#1A1A1A;--barline:rgba(0,0,0,.5);--barhl:transparent;--bf:rgba(255,255,255,.4);--btnh:#E6E6E6;--btnp:#CCCCCC;--bsh:0 1px 0 rgba(0,0,0,.4);--popsh:0 4px 12px rgba(0,0,0,.4);--tip:#333333;--tipt:#FFFFFF;--tips:#A6A6A6;color-scheme:dark}
+.w *{box-sizing:border-box}
+.tbar{height:40px;flex:none;position:relative;display:flex;align-items:center;justify-content:center;z-index:1;--surf:var(--barbg);background:var(--barbg);box-shadow:inset 0 -1px 0 var(--barhl),0 1px 0 var(--barline)}
+.lights{position:absolute;left:16px;top:14px;display:flex;gap:8px}
+.lights span{width:12px;height:12px;border-radius:6px}
+.btn{font:inherit;font-weight:500;line-height:16px;padding:7px 14px;border-radius:8px;border:1px solid var(--ctl);background:var(--btn);color:var(--btnt);cursor:pointer;white-space:nowrap}
+.btn.sec{background:transparent;color:var(--text)}
+.btn[disabled]{background:transparent;border-color:var(--div);color:var(--faint);cursor:default}
+.ib{width:32px;height:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--ctl);border-radius:8px;background:transparent;color:var(--text);cursor:pointer;flex:none}
+.ib svg{width:16px;height:16px}
+.bbar{flex:none;height:56px;padding:0 12px;position:relative;z-index:1;--surf:var(--barbg);background:var(--barbg);box-shadow:inset 0 1px 0 var(--barhl),0 -1px 0 var(--barline);display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px}
+.status{color:var(--soft);text-align:center;white-space:nowrap}
+.overlay{position:absolute;inset:0;background:var(--shade)}
+.panel{position:absolute;background:var(--bg);border:1px solid var(--edge2);border-radius:16px;box-shadow:0 16px 48px rgba(0,0,0,.18)}
+.tg{appearance:none;-webkit-appearance:none;margin:0;box-sizing:border-box;width:34px;height:20px;border-radius:10px;border:1px solid transparent;background:var(--ctlfill) padding-box,linear-gradient(var(--surf),var(--surf)) padding-box,linear-gradient(var(--b1),var(--b2)) border-box;position:relative;cursor:pointer;flex:none;box-shadow:var(--bsh)}
+.tg::before{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:7px;background:var(--faint);transition:transform .15s,background-color .15s}
+.tg:checked::before{background:#FFFFFF}
+.tg:checked{background:var(--text);border-color:var(--text)}
+.w.dark .tg:checked::before{background:#0D0D0D}
+.tg:checked::before{transform:translateX(14px)}
+
+.cb{appearance:none;-webkit-appearance:none;margin:0;width:16px;height:16px;flex:none;border-radius:4px;border:1px solid var(--ctl);background:var(--bg);position:relative;cursor:pointer}
+.cb:checked{background:var(--text);border-color:var(--text)}
+.cb:checked::after{content:"";position:absolute;inset:-1px;background:var(--bg);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.3 2.3 4.7-4.9' fill='none' stroke='%23000' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px 16px no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.3 2.3 4.7-4.9' fill='none' stroke='%23000' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px 16px no-repeat}
+.w .btn.sec:not([disabled]),.w .ib,.w .qbtn,.w .sel-wrap select,.w .num{border:1px solid transparent;background:var(--ctlfill) padding-box,linear-gradient(var(--surf),var(--surf)) padding-box,linear-gradient(var(--b1),var(--b2)) border-box;box-shadow:var(--bsh)}
+.w .btn:not(.sec):not([disabled]){box-shadow:var(--bsh)}
+.w .cb:not(:checked){border:1px solid transparent;background:var(--ctlfill) padding-box,linear-gradient(var(--surf),var(--surf)) padding-box,linear-gradient(var(--b1),var(--b2)) border-box}
+.w .cb{box-shadow:var(--bsh)}
+.w .btn.sec:not([disabled]):hover,.w .btn.sec.is-hover,.w .ib:hover,.w .ib.is-hover,.w .qbtn:hover,.w .qbtn.is-hover,.w .num:hover,.w .num.is-hover{background:var(--ctlfill) padding-box,linear-gradient(var(--surf),var(--surf)) padding-box,linear-gradient(var(--bh1),var(--bh2)) border-box}
+.w .btn:not(.sec):not([disabled]):hover,.w .btn:not(.sec).is-hover{background:var(--btnh)}
+.w .num:focus,.w .num.is-focus,.w .sel-wrap select:focus{outline:none;background:var(--ctlfill) padding-box,linear-gradient(var(--surf),var(--surf)) padding-box,linear-gradient(var(--bf),var(--bf)) border-box}
+
+.w.dark .bbar{box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 -1px 0 var(--barline)}
+.w.dark .tg:not(:checked)::before{background:#737373}
+.row{position:relative;display:flex;align-items:center;gap:12px;padding:10px 12px}
+.row.hov{background:var(--sel)}
+.thumb{position:relative;width:40px;height:40px;flex:none;border-radius:8px;background:var(--fill);box-shadow:var(--bsh);display:flex;align-items:center;justify-content:center;color:#FFFFFF}
+.thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:8px}
+.thumb::before,.thumb::after{content:"";position:absolute;z-index:1;pointer-events:none;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.thumb::before{inset:0;padding:1px;border-radius:8px;background:linear-gradient(var(--b1),var(--b2))}
+.thumb::after{inset:1px;padding:1px;border-radius:7px;background:linear-gradient(rgba(255,255,255,.2),rgba(255,255,255,0))}
+.w.dark .thumb::before{background:linear-gradient(rgba(255,255,255,.15),rgba(255,255,255,.05))}
+.w.dark .thumb::after{display:none}
+.tplay{position:relative;z-index:1;width:24px;height:24px;border-radius:50%;background:rgba(0,0,0,.32);display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .22s}
+.tplay svg{width:10px;height:10px;margin-left:1px}
+.row:hover .tplay,.row.hov .tplay{opacity:1;transition-duration:.12s}
+.txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.name{font-size:14px;line-height:20px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-box:trim-both cap alphabetic;padding-block:5px;margin-block:-5px}
+.meta{font-size:12px;line-height:16px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-box:trim-both cap alphabetic;padding-block:5px;margin-block:-5px}
+.right{flex:none;display:flex;align-items:center;gap:10px}
+.time{color:var(--soft);font-variant-numeric:tabular-nums;min-width:28px;text-align:right}
+.tip{position:absolute;z-index:2;background:var(--tip);color:var(--tipt);border-radius:8px;padding:10px 12px;font-size:12px;line-height:16px;box-shadow:var(--popsh);display:flex;flex-direction:column;gap:6px;width:200px}
+.tip .kv{display:flex;justify-content:space-between;gap:12px}
+.tip .kv span:first-child{color:var(--tips)}
+.tip .kv span:last-child{font-variant-numeric:tabular-nums}
+</style>
+</helmet>
+<div class="{{theme}}" style="width: 720px; height: 860px; display: flex; flex-direction: column">
+  <div style="padding: 32px 40px; display: flex; flex-direction: column">
+    <span style="font-size: 17px; line-height: 24px; font-weight: 600">Status icons and hover tooltips</span>
+    <span style="color: var(--soft); margin: 4px 0 20px">Each row shows one short line under the title. Hovering the icon shows the details.</span>
+    <div style="display: flex; align-items: center; gap: 24px; padding: 14px 0; border-top: 1px solid var(--edge)">
+      <div style="width: 210px; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">Waiting</span><span style="color: var(--soft)">Line under the title: Waiting</span></div>
+      <div class="right" style="width: 24px; justify-content: flex-end"><svg role="img" aria-label="Waiting" width="18" height="18" viewBox="0 0 18 18" fill="none" style="flex: none"><circle cx="9" cy="9" r="7" stroke="var(--faint)" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="0.900 3.498" transform="rotate(-90 9 9)"/></svg></div>
+      <div class="tip" role="tooltip" style="position: static; width: 260px"><span style="font-weight: 500">Waiting · 3rd in line</span><span>Should take about 48 minutes</span></div>
+    </div>
+    <div style="display: flex; align-items: center; gap: 24px; padding: 14px 0; border-top: 1px solid var(--edge)">
+      <div style="width: 210px; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">Checking quality</span><span style="color: var(--soft)">Line under the title: 40 minutes left</span></div>
+      <div class="right" style="width: 24px; justify-content: flex-end"><svg role="img" aria-label="Checking quality" width="18" height="18" viewBox="0 0 18 18" fill="none" style="flex: none"><circle cx="9" cy="9" r="7" stroke="var(--prog)" stroke-width="1.5"/><circle cx="9" cy="9" r="2.5625" stroke="var(--prog)" stroke-width="5.125" stroke-dasharray="2.42 16.101" transform="rotate(-90 9 9)"/></svg></div>
+      <div class="tip" role="tooltip" style="position: static; width: 260px"><span style="font-weight: 500">Checking quality · test 2 of 6</span><span>Finding the smallest size that still looks the same</span></div>
+    </div>
+    <div style="display: flex; align-items: center; gap: 24px; padding: 14px 0; border-top: 1px solid var(--edge)">
+      <div style="width: 210px; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">Encoding</span><span style="color: var(--soft)">Line under the title: 9 minutes left</span></div>
+      <div class="right" style="width: 24px; justify-content: flex-end"><svg role="img" aria-label="Encoding" width="18" height="18" viewBox="0 0 18 18" fill="none" style="flex: none"><circle cx="9" cy="9" r="7" stroke="var(--prog)" stroke-width="1.5"/><circle cx="9" cy="9" r="2.5625" stroke="var(--prog)" stroke-width="5.125" stroke-dasharray="9.98 16.101" transform="rotate(-90 9 9)"/></svg></div>
+      <div class="tip" role="tooltip" style="position: static; width: 260px"><span style="font-weight: 500">Encoding 62%</span><span>About 9 minutes left</span></div>
+    </div>
+    <div style="display: flex; align-items: center; gap: 24px; padding: 14px 0; border-top: 1px solid var(--edge)">
+      <div style="width: 210px; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">Done</span><span style="color: var(--soft)">Line under the title: 1.18 GB saved</span></div>
+      <div class="right" style="width: 24px; justify-content: flex-end"><svg role="img" aria-label="Done" width="18" height="18" viewBox="0 0 18 18" fill="none" style="flex: none"><circle cx="9" cy="9" r="8" fill="var(--ok)"/><path d="M5.5 9.2l2.3 2.3 4.7-4.9" stroke="var(--icg)" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div class="tip" role="tooltip" style="position: static; width: 260px"><span style="font-weight: 500">Done · 51% smaller</span><div class="kv"><span>Original</span><span>2.30 GB</span></div><div class="kv"><span>New</span><span>1.12 GB</span></div><div class="kv"><span>Saved</span><span>1.18 GB</span></div></div>
+    </div>
+    <div style="display: flex; align-items: center; gap: 24px; padding: 14px 0; border-top: 1px solid var(--edge)">
+      <div style="width: 210px; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">Skipped (too small a saving)</span><span style="color: var(--soft)">Line under the title: Skipped</span></div>
+      <div class="right" style="width: 24px; justify-content: flex-end"><svg role="img" aria-label="Skipped (too small a saving)" width="18" height="18" viewBox="0 0 18 18" fill="none" style="flex: none"><circle cx="9" cy="9" r="8" fill="var(--skip)"/><path d="M5.8 9h6M9.6 6.6L12 9l-2.4 2.4" stroke="var(--icg)" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div class="tip" role="tooltip" style="position: static; width: 260px"><span style="font-weight: 500">Skipped</span><span>It would only save 6%, below your 10% minimum</span></div>
+    </div>
+    <div style="display: flex; align-items: center; gap: 24px; padding: 14px 0; border-top: 1px solid var(--edge)">
+      <div style="width: 210px; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">Skipped (no saving)</span><span style="color: var(--soft)">Line under the title: Skipped</span></div>
+      <div class="right" style="width: 24px; justify-content: flex-end"><svg role="img" aria-label="Skipped (no saving)" width="18" height="18" viewBox="0 0 18 18" fill="none" style="flex: none"><circle cx="9" cy="9" r="8" fill="var(--skip)"/><path d="M5.8 9h6M9.6 6.6L12 9l-2.4 2.4" stroke="var(--icg)" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div class="tip" role="tooltip" style="position: static; width: 260px"><span style="font-weight: 500">Skipped</span><span>The new file came out at 396 MB, no smaller than the 402 MB original, so the original was kept</span></div>
+    </div>
+    <div style="display: flex; align-items: center; gap: 24px; padding: 14px 0; border-top: 1px solid var(--edge)">
+      <div style="width: 210px; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">Failed</span><span style="color: var(--soft)">Line under the title: Failed</span></div>
+      <div class="right" style="width: 24px; justify-content: flex-end"><svg role="img" aria-label="Failed" width="18" height="18" viewBox="0 0 18 18" fill="none" style="flex: none"><circle cx="9" cy="9" r="8" fill="var(--bad)"/><path d="M9 5.6v4.2" stroke="var(--icg)" stroke-width="1.25" stroke-linecap="round"/><circle cx="9" cy="12.3" r="0.8" fill="var(--icg)"/></svg></div>
+      <div class="tip" role="tooltip" style="position: static; width: 260px"><span style="font-weight: 500">Couldn’t compress</span><span>The video stream couldn’t be read. Click to try again.</span></div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":720,"height":860}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { theme: this.props.dark ? 'w dark' : 'w' };
+  }
+}
+</script>
+</body>
+</html>

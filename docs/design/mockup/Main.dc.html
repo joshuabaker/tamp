@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Empty state</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+@font-face{font-family:Allo;font-style:normal;font-weight:100 900;font-display:swap;src:url(/_blob/6fb07295a8fc087582d8fbbba9f073ff) format("woff2")}
+body{margin:0}
+.w{--bg:#FFFFFF;--sel:#F2F2F2;--fill:#E6E6E6;--edge:rgba(0,0,0,.1);--edge2:rgba(0,0,0,.18);--ctl:rgba(0,0,0,.26);--div:rgba(0,0,0,.12);--faint:#A6A6A6;--soft:#737373;--text:#1A1A1A;--btn:#1A1A1A;--btnt:#FFFFFF;--shade:rgba(0,0,0,.24);--ok:#19B359;--prog:#3879FA;--bad:#E83030;--skip:#8C8C8C;--b1:rgba(0,0,0,.15);--b2:rgba(0,0,0,.2);--bh1:rgba(0,0,0,.2);--bh2:rgba(0,0,0,.25);--surf:var(--bg);--icg:#FFFFFF;--ctlfill:linear-gradient(transparent,transparent);--barbg:var(--bg);--barline:var(--div);--barhl:transparent;--bf:rgba(0,0,0,.4);--btnh:#333333;--btnp:#4D4D4D;--bsh:0 1px 0 rgba(0,0,0,.02);--popsh:0 4px 12px rgba(0,0,0,.2);--tip:#1A1A1A;--tipt:#FFFFFF;--tips:#A6A6A6;font-family:Allo,system-ui,-apple-system,sans-serif;font-size:13px;line-height:16px;-webkit-font-smoothing:antialiased;color:var(--text);background:var(--bg);box-sizing:border-box;position:relative;overflow:hidden;border-radius:16px}
+.w.dark{--bg:#0D0D0D;--sel:#1A1A1A;--fill:#333333;--edge:rgba(255,255,255,.1);--edge2:rgba(255,255,255,.18);--ctl:rgba(255,255,255,.26);--div:rgba(255,255,255,.12);--faint:#666666;--soft:#999999;--text:#FFFFFF;--btn:#FFFFFF;--btnt:#1A1A1A;--shade:rgba(0,0,0,.5);--prog:#6699FF;--skip:#999999;--b1:rgba(255,255,255,.18);--b2:rgba(255,255,255,.14);--bh1:rgba(255,255,255,.23);--bh2:rgba(255,255,255,.19);--ctlfill:linear-gradient(rgba(255,255,255,.05),rgba(255,255,255,.05));--icg:#0D0D0D;--barbg:#1A1A1A;--barline:rgba(0,0,0,.5);--barhl:transparent;--bf:rgba(255,255,255,.4);--btnh:#E6E6E6;--btnp:#CCCCCC;--bsh:0 1px 0 rgba(0,0,0,.4);--popsh:0 4px 12px rgba(0,0,0,.4);--tip:#333333;--tipt:#FFFFFF;--tips:#A6A6A6;color-scheme:dark}
+.w *{box-sizing:border-box}
+.tbar{height:40px;flex:none;position:relative;display:flex;align-items:center;justify-content:center;z-index:1;--surf:var(--barbg);background:var(--barbg);box-shadow:inset 0 -1px 0 var(--barhl),0 1px 0 var(--barline)}
+.lights{position:absolute;left:16px;top:14px;display:flex;gap:8px}
+.lights span{width:12px;height:12px;border-radius:6px}
+.btn{font:inherit;font-weight:500;line-height:16px;padding:7px 14px;border-radius:8px;border:1px solid var(--ctl);background:var(--btn);color:var(--btnt);cursor:pointer;white-space:nowrap}
+.btn.sec{background:transparent;color:var(--text)}
+.btn[disabled]{background:transparent;border-color:var(--div);color:var(--faint);cursor:default}
+.ib{width:32px;height:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--ctl);border-radius:8px;background:transparent;color:var(--text);cursor:pointer;flex:none}
+.ib svg{width:16px;height:16px}
+.bbar{flex:none;height:56px;padding:0 12px;position:relative;z-index:1;--surf:var(--barbg);background:var(--barbg);box-shadow:inset 0 1px 0 var(--barhl),0 -1px 0 var(--barline);display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px}
+.status{color:var(--soft);text-align:center;white-space:nowrap}
+.overlay{position:absolute;inset:0;background:var(--shade)}
+.panel{position:absolute;background:var(--bg);border:1px solid var(--edge2);border-radius:16px;box-shadow:0 16px 48px rgba(0,0,0,.18)}
+.tg{appearance:none;-webkit-appearance:none;margin:0;box-sizing:border-box;width:34px;height:20px;border-radius:10px;border:1px solid transparent;background:var(--ctlfill) padding-box,linear-gradient(var(--surf),var(--surf)) padding-box,linear-gradient(var(--b1),var(--b2)) border-box;position:relative;cursor:pointer;flex:none;box-shadow:var(--bsh)}
+.tg::before{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:7px;background:var(--faint);transition:transform .15s,background-color .15s}
+.tg:checked::before{background:#FFFFFF}
+.tg:checked{background:var(--text);border-color:var(--text)}
+.w.dark .tg:checked::before{background:#0D0D0D}
+.tg:checked::before{transform:translateX(14px)}
+
+.cb{appearance:none;-webkit-appearance:none;margin:0;width:16px;height:16px;flex:none;border-radius:4px;border:1px solid var(--ctl);background:var(--bg);position:relative;cursor:pointer}
+.cb:checked{background:var(--text);border-color:var(--text)}
+.cb:checked::after{content:"";position:absolute;inset:-1px;background:var(--bg);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.3 2.3 4.7-4.9' fill='none' stroke='%23000' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px 16px no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.3 2.3 4.7-4.9' fill='none' stroke='%23000' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px 16px no-repeat}
+.w .btn.sec:not([disabled]),.w .ib,.w .qbtn,.w .sel-wrap select,.w .num{border:1px solid transparent;background:var(--ctlfill) padding-box,linear-gradient(var(--surf),var(--surf)) padding-box,linear-gradient(var(--b1),var(--b2)) border-box;box-shadow:var(--bsh)}
+.w .btn:not(.sec):not([disabled]){box-shadow:var(--bsh)}
+.w .cb:not(:checked){border:1px solid transparent;background:var(--ctlfill) padding-box,linear-gradient(var(--surf),var(--surf)) padding-box,linear-gradient(var(--b1),var(--b2)) border-box}
+.w .cb{box-shadow:var(--bsh)}
+.w .btn.sec:not([disabled]):hover,.w .btn.sec.is-hover,.w .ib:hover,.w .ib.is-hover,.w .qbtn:hover,.w .qbtn.is-hover,.w .num:hover,.w .num.is-hover{background:var(--ctlfill) padding-box,linear-gradient(var(--surf),var(--surf)) padding-box,linear-gradient(var(--bh1),var(--bh2)) border-box}
+.w .btn:not(.sec):not([disabled]):hover,.w .btn:not(.sec).is-hover{background:var(--btnh)}
+.w .num:focus,.w .num.is-focus,.w .sel-wrap select:focus{outline:none;background:var(--ctlfill) padding-box,linear-gradient(var(--surf),var(--surf)) padding-box,linear-gradient(var(--bf),var(--bf)) border-box}
+
+.w.dark .bbar{box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 -1px 0 var(--barline)}
+.w.dark .tg:not(:checked)::before{background:#737373}
+</style>
+</helmet>
+<div class="{{theme}}" style="width: 420px; height: 420px; display: flex; flex-direction: column">
+  <div class="tbar">
+    <div class="lights" aria-hidden="true"><span style="background: #FF5F57"></span><span style="background: #FEBC2E"></span><span style="background: #28C840"></span></div>
+    <span style="font-weight: 500; color: var(--soft)">Tamp</span>
+  </div>
+  <div style="flex: 1; display: flex; align-items: center; justify-content: center">
+    <div aria-label="Drop videos or folders here" role="img" style="position: relative; width: 96px; height: 96px; display: flex; align-items: center; justify-content: center"><svg width="96" height="96" viewBox="0 0 96 96" fill="none" aria-hidden="true" style="position: absolute; inset: 0"><rect x="0.75" y="0.75" width="94.5" height="94.5" rx="15.25" pathLength="400" stroke="var(--edge2)" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="2.84 7.16" stroke-dashoffset="1.42"/></svg><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--faint)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15"/><path d="M6 13l6 6 6-6"/></svg></div>
+  </div>
+  <div class="bbar">
+    <div style="display: flex; gap: 8px"><button class="ib" aria-label="Settings"><svg aria-hidden="true" viewBox="0 0 256 256" fill="currentColor"><path d="M128,80a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Zm88-29.84q.06-2.16,0-4.32l14.92-18.64a8,8,0,0,0,1.48-7.06,107.21,107.21,0,0,0-10.88-26.25,8,8,0,0,0-6-3.93l-23.72-2.64q-1.48-1.56-3-3L186,40.54a8,8,0,0,0-3.94-6,107.71,107.71,0,0,0-26.25-10.87,8,8,0,0,0-7.06,1.49L130.16,40Q128,40,125.84,40L107.2,25.11a8,8,0,0,0-7.06-1.48A107.6,107.6,0,0,0,73.89,34.51a8,8,0,0,0-3.93,6L67.32,64.27q-1.56,1.49-3,3L40.54,70a8,8,0,0,0-6,3.94,107.71,107.71,0,0,0-10.87,26.25,8,8,0,0,0,1.49,7.06L40,125.84Q40,128,40,130.16L25.11,148.8a8,8,0,0,0-1.48,7.06,107.21,107.21,0,0,0,10.88,26.25,8,8,0,0,0,6,3.93l23.72,2.64q1.49,1.56,3,3L70,215.46a8,8,0,0,0,3.94,6,107.71,107.71,0,0,0,26.25,10.87,8,8,0,0,0,7.06-1.49L125.84,216q2.16.06,4.32,0l18.64,14.92a8,8,0,0,0,7.06,1.48,107.21,107.21,0,0,0,26.25-10.88,8,8,0,0,0,3.93-6l2.64-23.72q1.56-1.48,3-3L215.46,186a8,8,0,0,0,6-3.94,107.71,107.71,0,0,0,10.87-26.25,8,8,0,0,0-1.49-7.06Zm-16.1-6.5a73.93,73.93,0,0,1,0,8.68,8,8,0,0,0,1.74,5.48l14.19,17.73a91.57,91.57,0,0,1-6.23,15L187,173.11a8,8,0,0,0-5.1,2.64,74.11,74.11,0,0,1-6.14,6.14,8,8,0,0,0-2.64,5.1l-2.51,22.58a91.32,91.32,0,0,1-15,6.23l-17.74-14.19a8,8,0,0,0-5-1.75h-.48a73.93,73.93,0,0,1-8.68,0,8,8,0,0,0-5.48,1.74L100.45,215.8a91.57,91.57,0,0,1-15-6.23L82.89,187a8,8,0,0,0-2.64-5.1,74.11,74.11,0,0,1-6.14-6.14,8,8,0,0,0-5.1-2.64L46.43,170.6a91.32,91.32,0,0,1-6.23-15l14.19-17.74a8,8,0,0,0,1.74-5.48,73.93,73.93,0,0,1,0-8.68,8,8,0,0,0-1.74-5.48L40.2,100.45a91.57,91.57,0,0,1,6.23-15L69,82.89a8,8,0,0,0,5.1-2.64,74.11,74.11,0,0,1,6.14-6.14A8,8,0,0,0,82.89,69L85.4,46.43a91.32,91.32,0,0,1,15-6.23l17.74,14.19a8,8,0,0,0,5.48,1.74,73.93,73.93,0,0,1,8.68,0,8,8,0,0,0,5.48-1.74L155.55,40.2a91.57,91.57,0,0,1,15,6.23L173.11,69a8,8,0,0,0,2.64,5.1,74.11,74.11,0,0,1,6.14,6.14,8,8,0,0,0,5.1,2.64l22.58,2.51a91.32,91.32,0,0,1,6.23,15l-14.19,17.74A8,8,0,0,0,199.87,123.66Z"/></svg></button><button class="ib" aria-label="Add videos"><svg aria-hidden="true" viewBox="0 0 256 256" fill="currentColor"><path d="M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z"/></svg></button></div>
+    <span class="status"></span>
+    <div style="display: flex; justify-content: flex-end"><button class="btn" disabled>Compress</button></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":420,"height":420}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { theme: this.props.dark ? 'w dark' : 'w' };
+  }
+}
+</script>
+</body>
+</html>

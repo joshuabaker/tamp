@@ -1,0 +1,141 @@
+{
+  "v": 3,
+  "createdOnFiles": { "v": 1, "at": "2026-11-22T13:20:00Z" },
+  "title": "HEVC compressor — app mockup",
+  "launch": { "view": "canvas" },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 420,
+      "h": 420,
+      "title": "Empty state (minimum 420 × 420)",
+      "radius": 16
+    },
+    "Queue.dc.html": {
+      "x": 500,
+      "y": 0,
+      "w": 420,
+      "h": 420,
+      "title": "Queue at minimum size (scrolls)",
+      "radius": 16
+    },
+    "Statuses.dc.html": {
+      "x": 1000,
+      "y": 0,
+      "w": 720,
+      "h": 860,
+      "title": "Status icons and tooltips",
+      "radius": 16
+    },
+    "Settings.dc.html": {
+      "x": 1800,
+      "y": 0,
+      "w": 420,
+      "h": 940,
+      "title": "Settings (cog or ⌘,), shown full length",
+      "radius": 16,
+      "is_interactive": true
+    },
+    "FolderPrompt.dc.html": {
+      "x": 2300,
+      "y": 0,
+      "w": 420,
+      "h": 420,
+      "title": "Folders with subfolders added (asks per folder)",
+      "radius": 16
+    },
+    "MainDark.dc.html": {
+      "x": 0,
+      "y": 1100,
+      "w": 420,
+      "h": 420,
+      "title": "Empty state (minimum 420 × 420) — dark",
+      "radius": 16
+    },
+    "QueueDark.dc.html": {
+      "x": 500,
+      "y": 1100,
+      "w": 420,
+      "h": 420,
+      "title": "Queue at minimum size (scrolls) — dark",
+      "radius": 16
+    },
+    "StatusesDark.dc.html": {
+      "x": 1000,
+      "y": 1100,
+      "w": 720,
+      "h": 860,
+      "title": "Status icons and tooltips — dark",
+      "radius": 16
+    },
+    "SettingsDark.dc.html": {
+      "x": 1800,
+      "y": 1100,
+      "w": 420,
+      "h": 940,
+      "title": "Settings (cog or ⌘,), shown full length — dark",
+      "radius": 16,
+      "is_interactive": true
+    },
+    "FolderPromptDark.dc.html": {
+      "x": 2300,
+      "y": 1100,
+      "w": 420,
+      "h": 420,
+      "title": "Folders with subfolders added (asks per folder) — dark",
+      "radius": 16
+    },
+    "Controls.dc.html": {
+      "x": 2800,
+      "y": 0,
+      "w": 960,
+      "h": 1000,
+      "title": "Controls and states",
+      "radius": 16
+    },
+    "ControlsDark.dc.html": {
+      "x": 2800,
+      "y": 1100,
+      "w": 960,
+      "h": 1000,
+      "title": "Controls and states — dark",
+      "radius": 16
+    },
+    "SettingsZoom.dc.html": {
+      "x": 3840,
+      "y": 0,
+      "w": 420,
+      "h": 1560,
+      "title": "Settings at 150% zoom (rows stack)",
+      "radius": 16,
+      "is_interactive": true
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Queue.dc.html",
+    "Statuses.dc.html",
+    "Settings.dc.html",
+    "FolderPrompt.dc.html",
+    "Controls.dc.html",
+    "SettingsZoom.dc.html",
+    "MainDark.dc.html",
+    "QueueDark.dc.html",
+    "StatusesDark.dc.html",
+    "SettingsDark.dc.html",
+    "FolderPromptDark.dc.html",
+    "ControlsDark.dc.html"
+  ],
+  "notes": {
+    "title": {
+      "x": 0,
+      "y": -260,
+      "text": "Tamp",
+      "kind": "title1",
+      "maxW": 4260
+    }
+  },
+  "designSystems": []
+}

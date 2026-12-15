@@ -1,0 +1,140 @@
+THIRD-PARTY NOTICES
+===================
+
+Tamp bundles the programs listed below as separate executables (Tauri
+sidecars), plus the Allo font. Each one is distributed under its own
+licence. Tamp itself is licensed under the GNU General Public License v3.0 (see LICENSE.md).
+
+ffmpeg and ffprobe are one static build, made by scripts/build-ffmpeg.sh
+from the official sources at the exact tags and commits below; x265,
+libvmaf and zimg are linked into both. Every distributed build of Tamp
+comes with, or offers, the complete corresponding source code for these
+GPL programs at the exact versions shipped: each GitHub Release of Tamp
+attaches the source of all four, together with the build script.
+
+
+FFmpeg (ffmpeg, ffprobe)
+------------------------
+Licence:  GNU General Public License v3.0 or later. FFmpeg is LGPL-2.1-or-later
+          on its own; Tamp's build is configured with --enable-gpl (to
+          include libx265) and --enable-version3, which make the binaries
+          GPL-3.0-or-later, the same licence as Tamp (LICENSE.md).
+Website:  https://ffmpeg.org
+Source:   https://ffmpeg.org/download.html
+          https://git.ffmpeg.org/ffmpeg.git
+Licence:  https://ffmpeg.org/legal.html
+Version:  n9.1 (commit 74e4393595cf2b5857f0da925c4e0dd74ea306e5)
+Configure flags:
+          --disable-autodetect --disable-shared --enable-static
+          --disable-ffplay --disable-doc --disable-network --disable-debug
+          --enable-gpl --enable-version3 --enable-libx265 --enable-libvmaf
+          --enable-libzimg --enable-zlib --enable-pthreads
+          --pkg-config-flags=--static --extra-libs=-lc++
+          (plus include and library paths for the libraries below)
+
+
+x265 (linked into ffmpeg as libx265)
+------------------------------------
+Licence:  GNU General Public License v2.0 or later
+Website:  https://www.x265.org
+Source:   https://bitbucket.org/multicoreware/x265_git
+Version:  4.2 (commit e444744c03978c1fb4e037168967020cf2648427), 10-bit, static
+
+
+libvmaf (linked into ffmpeg) and VMAF models
+--------------------------------------------
+Licence:  BSD-2-Clause-Patent (BSD+Patent)
+Website:  https://github.com/Netflix/vmaf
+Source:   https://github.com/Netflix/vmaf
+Licence:  https://github.com/Netflix/vmaf/blob/master/LICENSE
+Version:  v3.2.1 (commit f85a853692a8c730d0270cd733c8bb30b5b93b7c), static, with built-in models
+
+
+zimg (linked into ffmpeg as libzimg)
+------------------------------------
+Licence:  WTFPL, Version 2 (full text below)
+Website:  https://github.com/sekrit-twc/zimg
+Source:   https://github.com/sekrit-twc/zimg
+Version:  release-3.0.6 (commit f819b14e8f39d1282400b0d9543e8ef73c1b2bbd), static
+
+
+Allo (UI font, bundled in the app)
+----------------------------------
+Licence:  SIL Open Font License 1.1
+Copyright 2026 Josh Puckett (https://joshpuckett.me)
+Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)
+File:     src/assets/fonts/AlloVariable.woff2
+Licence:  full text shipped in the app as licenses/Allo-OFL.txt
+          (from docs/design/fonts/OFL.txt), https://openfontlicense.org
+
+
+Full licence texts
+------------------
+FFmpeg and x265: the GNU General Public License v3.0, in LICENSE.md. (x265
+is GPL-2.0-or-later and is distributed here under version 3.)
+
+libvmaf:
+
+LICENSE - BSD+Patent
+SPDX short identifier: BSD-2-Clause-Patent
+
+Note: This license is designed to provide: a) a simple permissive license; b) that is compatible with the GNU General
+Public License (GPL), version 2; and c) which also has an express patent grant included.
+
+Copyright (c) 2020 Netflix, Inc.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
+following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following
+disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following
+disclaimer in the documentation and/or other materials provided with the distribution.
+
+Subject to the terms and conditions of this license, each copyright holder and contributor hereby grants to those
+receiving rights under this license a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable (except
+for failure to satisfy the conditions of this license) patent license to make, have made, use, offer to sell, sell,
+import, and otherwise transfer this software, where such license applies only to those patent claims, already acquired
+or hereafter acquired, licensable by such copyright holder or contributor that are necessarily infringed by:
+
+(a) their Contribution(s) (the licensed copyrights of copyright holders and non-copyrightable additions of contributors,
+in source or binary form) alone; or
+
+(b) combination of their Contribution(s) with the work of authorship to which such Contribution(s) was added by such
+copyright holder or contributor, if, at the time the Contribution is added, such addition causes such combination to be
+necessarily infringed. The patent license shall not apply to any other combinations which include the Contribution.
+
+Except as expressly stated above, no rights or licenses from any copyright holder or contributor is granted under this
+license, whether expressly, by implication, estoppel or otherwise.
+
+DISCLAIMER
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+zimg:
+
+            DO WHAT THE FUCK YOU WANT TO PUBLIC LICENSE
+                    Version 2, December 2004
+
+ Copyright (C) 2004 Sam Hocevar <sam@hocevar.net>
+
+ Everyone is permitted to copy and distribute verbatim or modified
+ copies of this license document, and changing it is allowed as long
+ as the name is changed.
+
+            DO WHAT THE FUCK YOU WANT TO PUBLIC LICENSE
+   TERMS AND CONDITIONS FOR COPYING, DISTRIBUTION AND MODIFICATION
+
+  0. You just DO WHAT THE FUCK YOU WANT TO.
+
+Rust crates and npm packages compiled into Tamp (Tauri, React, Zustand and
+their dependencies) are under permissive licences such as MIT and
+Apache-2.0. A generated list of them will be added before the first
+distributed build.

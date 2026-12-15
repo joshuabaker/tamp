@@ -1,0 +1,723 @@
+/* App layout on top of tokens.css (the approved design's exact values).
+   Only layout and behaviour the mockup boards don't cover live here. */
+
+/* Text wraps "pretty" by default (no lone last words); headings balance
+   their lines instead. */
+.w {
+  text-wrap: pretty;
+}
+
+.w h1,
+.w h2,
+.w h3,
+.w h4,
+.lab b,
+.tip > span:first-child {
+  text-wrap: balance;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+
+/* The window itself: fills the native window, which has its own corners. */
+.w.app {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 0;
+}
+
+.content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+button {
+  font-family: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--bf);
+  outline-offset: 1px;
+}
+
+/* A text field styled like the number input. */
+.text {
+  width: 100%;
+  font: inherit;
+  line-height: 16px;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--text);
+  box-shadow: var(--bsh);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* A setting whose control sits under its label at full width. */
+.srow.srow-stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.srow-stacked .ctl {
+  width: auto;
+}
+
+/* ---- Hover fades ----
+   Hovers fade over 150ms instead of snapping. The outlined controls draw
+   their border with a gradient, which can't animate, so its two stops are
+   registered colour properties that can. These rules repeat the tokens.css
+   control backgrounds with the stops swapped for --bt/--bb. */
+
+@property --bt {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+@property --bb {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+.w .btn.sec:not([disabled]),
+.w .ib,
+.w .qbtn,
+.w .num,
+.w .text {
+  --bt: var(--b1);
+  --bb: var(--b2);
+  background:
+    var(--ctlfill) padding-box,
+    linear-gradient(var(--surf), var(--surf)) padding-box,
+    linear-gradient(var(--bt), var(--bb)) border-box;
+  transition:
+    --bt 0.15s,
+    --bb 0.15s,
+    color 0.15s;
+}
+
+.w .btn.sec:not([disabled]):hover,
+.w .ib:hover,
+.w .qbtn:hover,
+.w .num:hover,
+.w .text:hover {
+  --bt: var(--bh1);
+  --bb: var(--bh2);
+  background:
+    var(--ctlfill) padding-box,
+    linear-gradient(var(--surf), var(--surf)) padding-box,
+    linear-gradient(var(--bt), var(--bb)) border-box;
+}
+
+.w .num:focus,
+.w .text:focus {
+  outline: none;
+}
+
+.w .num:focus,
+.w .text:focus {
+  --bt: var(--bf);
+  --bb: var(--bf);
+  background:
+    var(--ctlfill) padding-box,
+    linear-gradient(var(--surf), var(--surf)) padding-box,
+    linear-gradient(var(--bt), var(--bb)) border-box;
+}
+
+.w .btn,
+.w .tg,
+.w .cb,
+.row,
+.qopt,
+.step button,
+.lab a {
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+
+/* ---- Popovers: dropdown menus and status tooltips ----
+   Scale and fade in and out from the edge nearest their anchor
+   (POPOVER_MS in usePresence.ts). */
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes pop-out {
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+.qmenu.floating,
+.tip {
+  transform-origin: top center;
+  animation: pop-in 0.12s ease-out;
+}
+
+.qmenu.floating.above,
+.tip.above {
+  transform-origin: bottom center;
+}
+
+.qmenu.floating.closing,
+.tip.closing {
+  animation: pop-out 0.12s ease-in forwards;
+  pointer-events: none;
+}
+
+/* ---- Bars ---- */
+
+.tbar-title {
+  font-weight: 500;
+  color: var(--soft);
+  pointer-events: none;
+}
+
+.bbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bbar-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* A footer button that fades in or out while its space opens or closes
+   (Reveal in Bars.tsx). The content keeps its size and isn't clipped, so
+   shadows and focus rings stay intact. */
+.reveal {
+  display: inline-flex;
+  justify-content: flex-end;
+  flex: none;
+  box-sizing: content-box;
+  transform-origin: center;
+  /* Timing is set inline by Reveal: two 150ms steps. */
+}
+
+.reveal-inner {
+  display: inline-flex;
+  flex: none;
+}
+
+/* Start/Pause: one button (MainButton in Bars.tsx). Both labels sit in the
+   same grid cell, so the width is the longer label's; the shown one fades
+   and scales in place. Fill, border and text are registered colours so the
+   change between primary and secondary glides rather than snaps. */
+@property --mb-fill {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+@property --mb-fill-h {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+@property --mb-text {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: black;
+}
+
+@property --bth {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+@property --bbh {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+/* How far into its hover colours the button is: 0% or 100%. Animated
+   separately (150ms) from the Start ⇄ Pause colour change (300ms). */
+@property --mb-h {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+.w .main-btn {
+  --mb-h: 0%;
+  font: inherit;
+  font-weight: 500;
+  line-height: 16px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  color: var(--mb-text);
+  box-shadow: var(--bsh);
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--mb-fill), var(--mb-fill-h) var(--mb-h)),
+      color-mix(in srgb, var(--mb-fill), var(--mb-fill-h) var(--mb-h))
+    )
+    padding-box,
+    linear-gradient(
+      color-mix(in srgb, var(--bt), var(--bth) var(--mb-h)),
+      color-mix(in srgb, var(--bb), var(--bbh) var(--mb-h))
+    )
+    border-box;
+  transition:
+    --mb-fill 0.3s ease,
+    --mb-fill-h 0.3s ease,
+    --mb-text 0.3s ease,
+    --bt 0.3s ease,
+    --bb 0.3s ease,
+    --bth 0.3s ease,
+    --bbh 0.3s ease,
+    --mb-h 0.15s ease;
+}
+
+.w .main-btn:hover {
+  --mb-h: 100%;
+}
+
+.w .main-btn.is-primary {
+  --mb-fill: var(--btn);
+  --mb-fill-h: var(--btnh);
+  --mb-text: var(--btnt);
+  --bt: var(--btn);
+  --bb: var(--btn);
+  --bth: var(--btnh);
+  --bbh: var(--btnh);
+}
+
+/* Secondary matches .btn.sec: the bar colour (plus the 5% white wash in
+   dark mode) inside the fading outline, which darkens on hover. */
+.w .main-btn.is-secondary {
+  --mb-fill: var(--surf);
+  --mb-fill-h: var(--surf);
+  --mb-text: var(--text);
+  --bt: var(--b1);
+  --bb: var(--b2);
+  --bth: var(--bh1);
+  --bbh: var(--bh2);
+}
+
+.w.dark .main-btn.is-secondary {
+  --mb-fill: color-mix(in srgb, var(--surf), #ffffff 5%);
+  --mb-fill-h: color-mix(in srgb, var(--surf), #ffffff 5%);
+}
+
+.main-btn-labels {
+  display: grid;
+}
+
+.main-btn-labels > span {
+  grid-area: 1 / 1;
+  text-align: center;
+  transition:
+    opacity 0.3s ease,
+    transform 0.3s ease;
+}
+
+.main-btn-labels > .off {
+  opacity: 0;
+  transform: scale(0.95);
+}
+.status {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- Empty state ---- */
+
+.empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.drop {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+/* The dashes use the controls' border colour and step to their hover colour.
+   On hover they march around the outline (one dash every 0.8s), pausing
+   where they are when the pointer leaves; the arrow goes to the full text
+   colour, like the icons on the buttons. The rect's centre line sits 0.75px
+   in from the 96px button, as in the mockup. */
+.drop-frame {
+  position: absolute;
+  inset: 0.75px;
+}
+
+/* One dash period is 10 of the rect's 400 path units. */
+@keyframes march {
+  from {
+    stroke-dashoffset: 1.42;
+  }
+  to {
+    stroke-dashoffset: -8.58;
+  }
+}
+
+.drop-outline {
+  display: block;
+  overflow: visible;
+}
+
+.drop-outline rect {
+  stroke: var(--b1);
+  transition: stroke 0.15s;
+  animation: march 0.8s linear infinite paused;
+}
+
+.drop-arrow {
+  position: relative;
+  stroke: var(--faint);
+  transition: stroke 0.15s;
+}
+
+.drop.active .drop-outline rect,
+.drop:hover .drop-outline rect {
+  stroke: var(--bh1);
+  animation-play-state: running;
+}
+
+.drop.active .drop-arrow,
+.drop:hover .drop-arrow {
+  stroke: var(--text);
+}
+
+/* ---- Queue ---- */
+
+.queue {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  outline: none;
+}
+
+.row:hover,
+.row.selected {
+  background: var(--sel);
+}
+
+.row.waiting {
+  cursor: default;
+}
+
+.reordering,
+.reordering .row {
+  cursor: grabbing;
+}
+
+.row.dragging {
+  opacity: 0.4;
+}
+
+.row.drop-before::before,
+.drop-end {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: -1px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--text);
+}
+
+.drop-end {
+  position: relative;
+  top: 0;
+  margin: 0 12px;
+}
+
+.status-icon {
+  display: flex;
+  width: 18px;
+  height: 18px;
+}
+
+/* The failed icon is a button (click to retry): strip the browser's button
+   look so it draws as the plain 18px icon. */
+button.status-icon {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  box-shadow: none;
+  flex: none;
+}
+
+.status-icon svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+
+.status-icon.clickable {
+  cursor: pointer;
+}
+
+.tip {
+  z-index: 10;
+  pointer-events: none;
+}
+
+.tip-body {
+  color: var(--tips);
+}
+
+.settings {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The "Videos are compressing" notice: a full-width amber band above the
+   settings. Background, title and text share one amber hue; the text is the
+   title with less contrast and chroma, so it reads as muted rather than
+   brighter. No row line under it: the colour change is the break, helped in
+   light mode by a full-width 5% darker line. */
+.w {
+  --notice-bg: oklch(97.5% 0.035 85);
+  --notice-title: oklch(40% 0.08 60);
+  --notice-text: oklch(52% 0.06 65);
+  --notice-icon: oklch(72% 0.13 70);
+  --notice-edge: rgba(0, 0, 0, 0.05);
+}
+
+.w.dark {
+  --notice-bg: oklch(30% 0.05 65 / 0.5);
+  --notice-title: oklch(92% 0.06 85);
+  --notice-text: oklch(80% 0.045 80);
+  --notice-icon: oklch(78% 0.12 75);
+  --notice-edge: transparent;
+}
+
+/* Spaced exactly like a setting row (.srow and .lab): 16px padding to the
+   line boxes, not trimmed to the letters, and 4px between title and text.
+   The 16px icon is centred on the title's 20px line, 16px from the right
+   like the row controls. */
+.notice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  position: relative;
+  padding: 16px 48px 16px 16px;
+  background: var(--notice-bg);
+  box-shadow: inset 0 -1px var(--notice-edge);
+}
+
+.notice svg {
+  position: absolute;
+  top: 18px;
+  right: 16px;
+  width: 16px;
+  height: 16px;
+  color: var(--notice-icon);
+}
+
+.notice b {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--notice-title);
+}
+
+.notice p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--notice-text);
+}
+
+.settings-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Lighter 1px lines between rows; the header's border is the first line. */
+.w {
+  --div-soft: rgba(0, 0, 0, 0.05);
+}
+
+.w.dark {
+  --div-soft: rgba(255, 255, 255, 0.05);
+}
+
+.settings-body .srow {
+  border-top: 1px solid var(--div-soft);
+}
+
+.settings-body .srow:first-child,
+.settings-body .notice + .srow {
+  border-top: 0;
+}
+
+.lab label {
+  cursor: default;
+}
+
+.lab a {
+  color: var(--soft);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.settings-foot {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  margin: auto 16px 0;
+  padding: 16px 0;
+  border-top: 1px solid var(--div-soft);
+}
+
+.dropdown {
+  position: relative;
+  width: 100%;
+}
+
+.qbtn-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qmenu {
+  outline: none;
+}
+
+/* Menus float over the whole window (placed by placeMenu) and scroll when
+   there isn't room for every option. */
+.qmenu.floating {
+  position: fixed;
+  right: auto;
+  z-index: 30;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.qmenu.floating .qopt {
+  flex: none;
+}
+
+.qopt.is-highlight {
+  background: var(--sel);
+}
+
+.qopt-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  min-width: 0;
+}
+
+.qopt-head {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.qopt-name {
+  font-weight: 500;
+}
+
+.qopt-desc {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--soft);
+}
+
+/* ---- Zoom (⌘+): reflow rather than scale ---- */
+
+@media (max-width: 360px) {
+  .srow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .srow.srow-toggle {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .ctl {
+    width: auto;
+    justify-content: stretch;
+  }
+
+  .ctl > * {
+    flex: 1;
+  }
+
+  .srow-toggle .ctl > * {
+    flex: none;
+  }
+}
+
+/* ---- Reduced motion ----
+   No transitions or animations anywhere when the Mac asks for less motion,
+   including tokens.css (the toggle knob). usePresence also skips its exit
+   delay. */
+@media (prefers-reduced-motion: reduce) {
+  .w *,
+  .w *::before,
+  .w *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: has to beat every component rule */
+    transition: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: has to beat every component rule */
+    animation: none !important;
+  }
+}
