@@ -46,7 +46,7 @@ Before you call a change done, run the lint, typecheck and test commands for eac
 
 ## Pipeline rules that must not regress
 
-- Software x265 only: preset veryslow by default, Main10, `aq-mode=3`, and `tune=grain` only for noisy sources. Never use hardware encoders.
+- Software x265 only: preset slow (not veryslow: the search hits the same VMAF whatever the preset, and veryslow took about 6× as long for files no smaller at equal VMAF), Main10, `aq-mode=3`, and `tune=grain` only for noisy sources. Never use hardware encoders.
 - The quality search targets a low VMAF percentile (around the 5th), not the mean. Use the 4K VMAF model for 4K sources. For HDR, tone-map both the reference and the encode to SDR the same way before scoring.
 - Apple playback:
   - Tag `hvc1`, also when Dolby Vision is kept: like an iPhone, profile 8 keeps its Dolby Vision configuration record (dvcC/dvvC) beside an `hvc1` sample entry. ffmpeg carries each frame's Dolby Vision metadata through the encode (`-dolbyvision 1`); `scripts/ffmpeg-patches/` lets the `.mov` muxer write the record.

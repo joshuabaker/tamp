@@ -4,7 +4,7 @@ Each video goes through these steps. The queue runs one video at a time.
 
 1. **Probe** with ffprobe: resolution, frame rate (variable frame rate keeps its original timestamps), SDR, HLG or Dolby Vision, audio codec and metadata.
 2. **Quality search.** Encode 3–5 short samples spread across the video and run an interpolated binary search on x265's CRF until the samples reach the target VMAF.
-   - The encoder is software x265: preset veryslow, Main10, `aq-mode=3`, and `tune=grain` only for noisy sources. No hardware encoders.
+   - The encoder is software x265: preset slow, Main10, `aq-mode=3`, and `tune=grain` only for noisy sources. No hardware encoders.
    - The target is a low VMAF percentile (around the 5th), not the mean, so the worst moments still look right.
    - 4K sources are scored with the 4K VMAF model.
    - HDR sources are tone-mapped to SDR the same way, original and encode alike, before scoring.

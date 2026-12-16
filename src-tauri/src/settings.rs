@@ -34,18 +34,19 @@ pub enum FolderHandling {
     ThisFolderOnly,
 }
 
-/// The x265 preset. Not a user setting: Tamp always uses veryslow. Tests
-/// use a faster one.
+/// The x265 preset. Not a user setting: Tamp always uses slow. Because the
+/// quality search hits the same VMAF target whatever the preset, slower
+/// presets don't make videos look better, only take longer; measured on a
+/// real iPhone clip, veryslow took about 6× as long as slow for files no
+/// smaller at the same VMAF (December 2026).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EncoderSpeed {
-    VerySlow,
     Slow,
 }
 
 impl EncoderSpeed {
     pub fn preset(self) -> &'static str {
         match self {
-            EncoderSpeed::VerySlow => "veryslow",
             EncoderSpeed::Slow => "slow",
         }
     }
@@ -152,7 +153,7 @@ impl Settings {
             min_saving: self.skip_below,
             output: self.save_to,
             output_pattern: self.output_pattern.clone(),
-            encoder_speed: EncoderSpeed::VerySlow,
+            encoder_speed: EncoderSpeed::Slow,
         }
     }
 }
@@ -233,6 +234,6 @@ mod tests {
     fn resolves_for_the_pipeline() {
         let r = Settings::default().resolve();
         assert_eq!(r.target_quality, 95);
-        assert_eq!(r.encoder_speed.preset(), "veryslow");
+        assert_eq!(r.encoder_speed.preset(), "slow");
     }
 }

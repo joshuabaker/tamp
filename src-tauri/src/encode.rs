@@ -589,7 +589,7 @@ mod tests {
             };
             let enc = EncodeSettings {
                 crf: 23.5,
-                preset: "veryslow",
+                preset: "slow",
             };
             full_args(&i, Path::new("/v/a.mov"), &enc, Path::new("/v/out"))
                 .into_iter()
@@ -618,7 +618,7 @@ mod tests {
             Path::new("/v/a.mov"),
             &EncodeSettings {
                 crf: 23.5,
-                preset: "veryslow",
+                preset: "slow",
             },
             Path::new("/v/out"),
         )
@@ -628,7 +628,7 @@ mod tests {
         let has = |pair: [&str; 2]| a.windows(2).any(|w| w[0] == pair[0] && w[1] == pair[1]);
         assert!(has(["-tag:v", "hvc1"]));
         assert!(has(["-crf", "23.5"]));
-        assert!(has(["-preset", "veryslow"]));
+        assert!(has(["-preset", "slow"]));
         assert!(has(["-map_metadata", "0"]));
         assert!(has(["-fps_mode", "passthrough"]));
         assert!(has(["-movflags", "+faststart+use_metadata_tags"]));
