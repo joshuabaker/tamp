@@ -63,12 +63,12 @@ Before you call a change done, run the lint, typecheck and test commands for eac
 
 - The approved UI design is [docs/design.md](docs/design.md), with exact tokens and component styles in `docs/design/tokens.css`. Build to it.
 - Custom mono design in the bundled Allo font, in light and dark mode. Don't imitate native macOS controls or use the system accent colour.
-- Settings has its own window (one per app, opened by ⌘, or the gear). "Include subfolders?" and update notices are standard macOS alerts, shown as sheets on the main window (`macos::alert`). Tamp has no modals of its own.
+- Settings has its own window (one per app, opened by ⌘, or the gear). "Include subfolders?", "Stop compressing?" and update notices are standard macOS alerts, shown as sheets on the main window (`macos::alert`). Tamp has no modals of its own.
 - Greys and colours sit on 5% HSL steps unless docs/design.md lists an exception.
 - `src/styles/tokens.css` is a copy of `docs/design/tokens.css` with only the font path changed. Keep them in step; Biome is set to skip both, and everything under `docs/`.
 - There is one window, one queue and one set of settings (`src-tauri/src/queue.rs`). Settings apply app-wide and are saved for the next launch; a video already compressing or done keeps the settings it started with. There is no New Window (⌘N).
 - Videos and folders can also be dropped on the Dock icon or opened with Tamp from Finder (`RunEvent::Opened` in `lib.rs`); they're added exactly like a drop on the window. The bundle declares mp4, mov, m4v and folders with rank Alternate (`bundle.fileAssociations`), so Tamp appears in Open With but never becomes the default app.
-- The queue is keyboard-driven too: click or ↑/↓ selects, double-click or Return opens in the default app, Delete or right-click > Remove removes. There is no hover play button and no Quick Look.
+- The queue is keyboard-driven too, and selects like Finder: click or ↑/↓ selects, Shift-click or Shift-↑/↓ extends, ⌘-click toggles, ⌘A (Edit > Select All, a custom menu item that selects text instead when Settings is in front) selects all. Double-click or Return opens in the default app, Delete or right-click > Remove removes (a compressing video only after a native "Stop compressing?" sheet, then it stops in the background), and the right-click menu acts on the whole selection. Clean up is ⌘⇧⌫. There is no hover play button and no Quick Look.
 
 ## App icon
 

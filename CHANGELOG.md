@@ -15,3 +15,5 @@ The first release.
 - Updates itself.
 - Encodes with x265's slow preset rather than veryslow: several times faster, with files no bigger at the same quality.
 - Decides sooner when a video isn't worth compressing, so folders of already-efficient videos go faster.
+- Select several videos as in Finder (Shift-click, ⌘-click, ⌘A, Shift-arrows) to open, cancel, retry or remove them together.
+- Remove videos with Delete, including one that's compressing (Tamp asks first). Clean up is ⌘⇧⌫.

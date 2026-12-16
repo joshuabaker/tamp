@@ -1,3 +1,4 @@
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import { useEffect, useLayoutEffect, useState } from "react";
@@ -8,7 +9,8 @@ import { Footer, TitleBar } from "./components/Bars";
 import { EmptyState } from "./components/EmptyState";
 import { QueueList } from "./components/QueueList";
 import { SettingsView } from "./components/SettingsView";
-import { connect, useStore } from "./store";
+import { openVideos, removeVideos } from "./rowMenu";
+import { connect, selectedItems, useStore } from "./store";
 
 function useDarkMode(): boolean {
   const query = "(prefers-color-scheme: dark)";
@@ -51,7 +53,9 @@ function useFileDrop(): boolean {
   return over;
 }
 
-/** ↑/↓ move the selection, Return opens, Delete removes. */
+/** ↑/↓ move the selection and Shift-↑/↓ extend it, as in Finder. Return
+ * opens the selected videos and Delete removes them. ⌘A is Edit > Select
+ * All, which the menu sends as an event. */
 function useQueueKeys(active: boolean) {
   useEffect(() => {
     if (!active) return;
@@ -59,40 +63,50 @@ function useQueueKeys(active: boolean) {
       const target = e.target instanceof Element ? e.target : null;
       if (target?.closest("input, select, textarea, .qmenu")) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const { snapshot, selectedId, select } = useStore.getState();
+      const { snapshot, selected, cursor, select, extend } =
+        useStore.getState();
       if (!snapshot || snapshot.items.length === 0) return;
       const ids = snapshot.items.map((i) => i.id);
-      const at = selectedId === null ? -1 : ids.indexOf(selectedId);
+      const at = cursor === null ? -1 : ids.indexOf(cursor);
+      const move = (id: number) => (e.shiftKey ? extend(id) : select(id));
       switch (e.key) {
         case "ArrowDown":
           e.preventDefault();
-          select(ids[Math.min(ids.length - 1, at + 1)]);
+          move(ids[Math.min(ids.length - 1, at + 1)]);
           break;
         case "ArrowUp":
           e.preventDefault();
-          select(ids[at < 0 ? ids.length - 1 : Math.max(0, at - 1)]);
+          move(ids[at < 0 ? ids.length - 1 : Math.max(0, at - 1)]);
           break;
         case "Enter":
-          if (selectedId !== null && target?.tagName !== "BUTTON") {
+          if (selected.length > 0 && target?.tagName !== "BUTTON") {
             e.preventDefault();
-            api.openItem(selectedId);
+            openVideos(selectedItems());
           }
           break;
         case "Backspace":
         case "Delete": {
-          const item = snapshot.items.find((i) => i.id === selectedId);
-          if (item && item.status !== "compressing") {
+          const items = selectedItems();
+          if (items.length > 0) {
             e.preventDefault();
-            const next = ids[at + 1] ?? ids[at - 1] ?? null;
-            api.removeItems([item.id]);
-            select(next);
+            removeVideos(items);
           }
           break;
         }
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    listen("select-all", () => useStore.getState().selectAll()).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      cancelled = true;
+      unlisten?.();
+    };
   }, [active]);
 }
 

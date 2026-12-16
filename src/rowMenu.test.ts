@@ -12,7 +12,7 @@ beforeEach(() => {
 
 describe("row menu", () => {
   it("offers Open, Cancel and Remove for a waiting video", () => {
-    expect(ids(rowMenuEntries(item(1)))).toEqual([
+    expect(ids(rowMenuEntries([item(1)]))).toEqual([
       "open",
       "cancel",
       "-",
@@ -21,7 +21,7 @@ describe("row menu", () => {
   });
 
   it("offers Add to queue for a cancelled video", () => {
-    expect(ids(rowMenuEntries(item(1, { status: "cancelled" })))).toEqual([
+    expect(ids(rowMenuEntries([item(1, { status: "cancelled" })]))).toEqual([
       "open",
       "requeue",
       "-",
@@ -30,14 +30,14 @@ describe("row menu", () => {
   });
 
   it("offers Redo only when the settings have changed", () => {
-    expect(ids(rowMenuEntries(done(1, 1)))).not.toContain("redo");
-    expect(ids(rowMenuEntries({ ...done(1, 1), canRedo: true }))).toContain(
+    expect(ids(rowMenuEntries([done(1, 1)]))).not.toContain("redo");
+    expect(ids(rowMenuEntries([{ ...done(1, 1), canRedo: true }]))).toContain(
       "redo",
     );
   });
 
   it("offers Try Again for a failed video", () => {
-    expect(ids(rowMenuEntries(item(1, { status: "failed" })))).toEqual([
+    expect(ids(rowMenuEntries([item(1, { status: "failed" })]))).toEqual([
       "open",
       "retry",
       "-",
@@ -45,10 +45,31 @@ describe("row menu", () => {
     ]);
   });
 
-  it("can't remove a video that's compressing", () => {
-    const entries = rowMenuEntries(item(1, { status: "compressing" }));
+  it("offers each action that suits any of several selected videos", () => {
+    const selection = [
+      item(1, { status: "compressing" }),
+      item(2, { status: "failed" }),
+      item(3, { status: "cancelled" }),
+    ];
+    const entries = rowMenuEntries(selection);
+    expect(ids(entries)).toEqual([
+      "open",
+      "retry",
+      "requeue",
+      "cancel",
+      "-",
+      "remove",
+    ]);
     const remove = entries.find((e) => e !== "separator" && e.id === "remove");
-    expect(remove).toMatchObject({ enabled: false });
+    expect(remove).toMatchObject({ text: "Remove 3 videos" });
+    expect(remove).not.toMatchObject({ enabled: false });
+  });
+
+  it("can remove a video that's compressing, with Delete", () => {
+    const entries = rowMenuEntries([item(1, { status: "compressing" })]);
+    const remove = entries.find((e) => e !== "separator" && e.id === "remove");
+    expect(remove).toMatchObject({ accelerator: "Backspace" });
+    expect(remove).not.toMatchObject({ enabled: false });
   });
 
   it("offers Clean up once something is finished, failed or cancelled", () => {
@@ -63,7 +84,7 @@ describe("row menu", () => {
         items: [done(1, 1), item(2, { status: "skipped" })],
       }),
     });
-    expect(ids(rowMenuEntries(item(2)))).toContain("clean-up");
+    expect(ids(rowMenuEntries([item(2)]))).toContain("clean-up");
     expect(ids(listMenuEntries())).toEqual(["add", "clean-up"]);
   });
 });

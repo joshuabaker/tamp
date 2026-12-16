@@ -5,7 +5,7 @@ import { api } from "../api";
 import { rowLine, statusTip, type Tip } from "../format";
 import { StatusIcon } from "../icons";
 import { showListMenu, showRowMenu } from "../rowMenu";
-import { useStore } from "../store";
+import { selectedItems, useStore } from "../store";
 import type { Item } from "../types";
 import { usePresence } from "../usePresence";
 import { clampToEdges } from "./Controls";
@@ -156,8 +156,11 @@ function Row({
       onContextMenu={(e) => {
         hideTip();
         e.preventDefault();
-        useStore.getState().select(item.id);
-        showRowMenu(item);
+        // As in Finder: right-clicking a selected row acts on the whole
+        // selection; any other row is selected on its own first.
+        const { selected, select } = useStore.getState();
+        if (!selected.includes(item.id)) select(item.id);
+        showRowMenu(selectedItems());
       }}
     >
       <div className="thumb">
@@ -230,19 +233,20 @@ interface Drag {
 }
 
 export function QueueList({ items }: { items: Item[] }) {
-  const selectedId = useStore((s) => s.selectedId);
-  const select = useStore((s) => s.select);
+  const selected = useStore((s) => s.selected);
+  const cursor = useStore((s) => s.cursor);
+  const isSelected = new Set(selected);
   const listRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
 
-  // Keep the selection in view.
+  // Keep the row the arrow keys move from in view.
   useEffect(() => {
-    if (selectedId === null) return;
+    if (cursor === null) return;
     listRef.current
-      ?.querySelector(`[data-id="${selectedId}"]`)
+      ?.querySelector(`[data-id="${cursor}"]`)
       ?.scrollIntoView({ block: "nearest" });
-  }, [selectedId]);
+  }, [cursor]);
 
   // Reordering waiting rows by dragging.
   useEffect(() => {
@@ -281,9 +285,19 @@ export function QueueList({ items }: { items: Item[] }) {
   }, [drag]);
 
   const onRowPointerDown = (e: React.PointerEvent, item: Item) => {
-    if (e.button !== 0) return;
-    select(item.id);
+    // Control-click is a right-click on a Mac: the context menu handles it.
+    if (e.button !== 0 || e.ctrlKey) return;
     listRef.current?.focus({ preventScroll: true });
+    const store = useStore.getState();
+    if (e.shiftKey) {
+      store.extend(item.id);
+      return;
+    }
+    if (e.metaKey) {
+      store.toggle(item.id);
+      return;
+    }
+    store.select(item.id);
     if (item.status !== "waiting") return;
     const d = { id: item.id, startY: e.clientY, active: false, before: null };
     dragRef.current = d;
@@ -301,9 +315,10 @@ export function QueueList({ items }: { items: Item[] }) {
       className={drag?.active ? "queue reordering" : "queue"}
       role="listbox"
       aria-label="Videos"
+      aria-multiselectable
       tabIndex={0}
       onPointerDown={(e) => {
-        if (e.target === e.currentTarget) select(null);
+        if (e.target === e.currentTarget) useStore.getState().select(null);
       }}
       onContextMenu={(e) => {
         if (e.target !== e.currentTarget) return;
@@ -320,7 +335,7 @@ export function QueueList({ items }: { items: Item[] }) {
           <Row
             key={item.id}
             item={item}
-            selected={item.id === selectedId}
+            selected={isSelected.has(item.id)}
             dragging={drag?.active === true && drag.id === item.id}
             dropBefore={isDragTarget}
             onPointerDown={onRowPointerDown}

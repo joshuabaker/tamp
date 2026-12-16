@@ -1,6 +1,7 @@
 //! Native macOS pieces Tauri doesn't provide: the open panel that accepts
 //! files and folders, moving to the Trash, package detection and the
-//! toolbar layout that places the traffic lights, and alert sheets.
+//! toolbar layout that places the traffic lights, alert sheets, and Select
+//! All for text fields.
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -8,8 +9,9 @@ use std::sync::mpsc;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSAlert, NSAlertFirstButtonReturn, NSControlStateValueOn, NSModalResponse, NSModalResponseOK,
-    NSOpenPanel, NSTitlebarSeparatorStyle, NSToolbar, NSWindow, NSWindowToolbarStyle, NSWorkspace,
+    NSAlert, NSAlertFirstButtonReturn, NSApplication, NSControlStateValueOn, NSModalResponse,
+    NSModalResponseOK, NSOpenPanel, NSTitlebarSeparatorStyle, NSToolbar, NSWindow,
+    NSWindowToolbarStyle, NSWorkspace,
 };
 use objc2_foundation::{NSFileManager, NSString, NSURL};
 use tauri::{AppHandle, Runtime};
@@ -32,6 +34,17 @@ pub fn on_main<R: Runtime, T: Send + 'static>(
     })
     .ok()?;
     rx.recv().ok()
+}
+
+/// Sends Select All to whatever has keyboard focus, as Edit > Select All
+/// normally does: in a text field it selects the text.
+pub fn select_all(mtm: MainThreadMarker) {
+    let app = NSApplication::sharedApplication(mtm);
+    // SAFETY: `selectAll:` is a standard responder action, and a nil target
+    // and sender send it along the responder chain.
+    unsafe {
+        app.sendAction_to_from(objc2::sel!(selectAll:), None, None);
+    }
 }
 
 /// Shows an open panel that accepts videos and folders.

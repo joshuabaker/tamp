@@ -567,14 +567,34 @@ impl Queue {
         }
     }
 
-    pub fn remove<R: Runtime>(&self, app: &AppHandle<R>, ids: &[u64]) {
-        self.state
-            .lock()
-            .unwrap()
-            .items
-            .retain(|i| !(ids.contains(&i.id) && i.status != Status::Compressing));
+    pub fn remove<R: Runtime>(&self, app: &AppHandle<R>, ids: &[u64], stop: bool) {
+        {
+            let mut st = self.state.lock().unwrap();
+            let compressing = st
+                .items
+                .iter()
+                .find(|i| ids.contains(&i.id) && i.status == Status::Compressing)
+                .map(|i| i.id);
+            // Stopping ffmpeg and tidying up carry on in the background. Under
+            // the state lock, as in cancel().
+            if let (Some(id), true) = (compressing, stop) {
+                *self.cancel_id.lock().unwrap() = Some(id);
+                self.job.cancel();
+            }
+            st.items
+                .retain(|i| !ids.contains(&i.id) || (i.status == Status::Compressing && !stop));
+        }
         self.wake.notify_all();
         self.emit(app);
+    }
+
+    /// The name of the video among these that's compressing, if one is.
+    pub fn compressing_among(&self, ids: &[u64]) -> Option<String> {
+        let st = self.state.lock().unwrap();
+        st.items
+            .iter()
+            .find(|i| ids.contains(&i.id) && i.status == Status::Compressing)
+            .map(|i| i.name.clone())
     }
 
     /// Moves a waiting item before `before` (another waiting item), or after
@@ -934,6 +954,12 @@ impl Queue {
                         item.error = Some(err.user_message());
                         log_failure(&self.shared.log_file, &item.name, &err);
                     }
+                }
+            } else {
+                // Removed while compressing.
+                let mut cancel_id = self.cancel_id.lock().unwrap();
+                if *cancel_id == Some(id) {
+                    *cancel_id = None;
                 }
             }
             // Cancelling one video carries on with the next. Cleared under
@@ -1526,6 +1552,29 @@ exec sleep 30"#,
     }
 
     #[test]
+    fn removing_a_compressing_video_stops_it_and_moves_on() {
+        let f = fixture(false);
+        f.add(&["a.mov", "b.mov"]);
+        f.queue.start(f.app.handle());
+        f.wait("a compressing", |s| {
+            s.items[0].status == Status::Compressing
+        });
+        let a = f.id("a.mov");
+        // Without stopping, a video that's compressing stays.
+        f.queue.remove(f.app.handle(), &[a], false);
+        assert_eq!(f.status("a.mov"), Status::Compressing);
+        // Stopped, it's gone at once and the queue carries on with b.
+        f.queue.remove(f.app.handle(), &[a], true);
+        assert_eq!(f.queue.snapshot().items.len(), 1);
+        f.wait("b compressing", |s| {
+            s.items[0].status == Status::Compressing
+        });
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(f.status("b.mov"), Status::Compressing);
+        f.assert_stays_consistent(200);
+    }
+
+    #[test]
     fn cancelling_one_video_moves_on_without_touching_the_next() {
         let f = fixture(false);
         f.add(&["a.mov", "b.mov"]);
@@ -1570,7 +1619,7 @@ exec sleep 30"#,
         f.queue.start(f.app.handle());
         f.wait("compressing", |s| s.items[0].status == Status::Compressing);
         f.queue
-            .remove(f.app.handle(), &[f.id("a.mov"), f.id("b.mov")]);
+            .remove(f.app.handle(), &[f.id("a.mov"), f.id("b.mov")], false);
         let s = f.queue.snapshot();
         assert_eq!(s.items.len(), 1, "only the waiting one goes");
         assert_eq!(s.items[0].status, Status::Compressing);

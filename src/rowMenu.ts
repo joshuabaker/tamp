@@ -19,56 +19,91 @@ function cleanable(): boolean {
   return canCleanUp(useStore.getState().snapshot?.items ?? []);
 }
 
-/** The entries for a row's right-click menu. Kept apart from the native
- * menu so it can be tested. */
-export function rowMenuEntries(item: Item): Entry[] {
+/** Removes these videos and selects the row after them. If one is
+ * compressing, Tamp first asks whether to stop it. */
+export async function removeVideos(items: Item[]): Promise<void> {
+  if (items.length === 0) return;
+  const gone = new Set(items.map((i) => i.id));
+  const ids = useStore.getState().snapshot?.items.map((i) => i.id) ?? [];
+  const positions = [...gone].map((id) => ids.indexOf(id));
+  const after = ids
+    .slice(Math.max(...positions) + 1)
+    .find((id) => !gone.has(id));
+  const before = ids
+    .slice(0, Math.max(0, Math.min(...positions)))
+    .reverse()
+    .find((id) => !gone.has(id));
+  if (await api.removeItems([...gone])) {
+    useStore.getState().select(after ?? before ?? null);
+  }
+}
+
+/** Opens each video in its default app. */
+export function openVideos(items: Item[]): void {
+  for (const item of items) api.openItem(item.id);
+}
+
+/** The entries for the right-click menu of one row, or of several selected
+ * rows. Each action applies to the videos it suits. Kept apart from the
+ * native menu so it can be tested. */
+export function rowMenuEntries(items: Item[]): Entry[] {
+  const where = (test: (i: Item) => boolean) => items.filter(test);
+  const failed = where((i) => i.status === "failed");
+  const cancelled = where((i) => i.status === "cancelled");
+  const redoable = where((i) => i.canRedo);
+  const cancellable = where(
+    (i) => i.status === "waiting" || i.status === "compressing",
+  );
   const entries: Entry[] = [
-    { id: "open", text: "Open", action: () => api.openItem(item.id) },
+    { id: "open", text: "Open", action: () => openVideos(items) },
   ];
-  if (item.status === "failed") {
+  if (failed.length > 0) {
     entries.push({
       id: "retry",
       text: "Try Again",
-      action: () => api.retryItem(item.id),
+      action: () => {
+        for (const i of failed) api.retryItem(i.id);
+      },
     });
   }
-  if (item.status === "cancelled") {
+  if (cancelled.length > 0) {
     entries.push({
       id: "requeue",
       text: "Add to queue",
-      action: () => api.requeueItem(item.id),
+      action: () => {
+        for (const i of cancelled) api.requeueItem(i.id);
+      },
     });
   }
-  if (item.canRedo) {
+  if (redoable.length > 0) {
     entries.push({
       id: "redo",
       text: "Redo",
-      action: () => api.redoItem(item.id),
+      action: () => {
+        for (const i of redoable) api.redoItem(i.id);
+      },
     });
   }
-  if (item.status === "waiting" || item.status === "compressing") {
+  if (cancellable.length > 0) {
     entries.push({
       id: "cancel",
       text: "Cancel",
-      action: () => api.cancelItem(item.id),
+      action: () => {
+        for (const i of cancellable) api.cancelItem(i.id);
+      },
     });
   }
   entries.push("separator", {
     id: "remove",
-    text: "Remove",
-    // A video that's compressing can't be taken out of the list.
-    enabled: item.status !== "compressing",
-    action: () => {
-      const { selectedId, select } = useStore.getState();
-      if (selectedId === item.id) select(null);
-      api.removeItems([item.id]);
-    },
+    text: items.length > 1 ? `Remove ${items.length} videos` : "Remove",
+    accelerator: "Backspace",
+    action: () => removeVideos(items),
   });
   if (cleanable()) {
     entries.push({
       id: "clean-up",
       text: "Clean up",
-      accelerator: "CmdOrCtrl+K",
+      accelerator: "CmdOrCtrl+Shift+Backspace",
       action: () => api.cleanUp(),
     });
   }
@@ -89,7 +124,7 @@ export function listMenuEntries(): Entry[] {
     entries.push({
       id: "clean-up",
       text: "Clean up",
-      accelerator: "CmdOrCtrl+K",
+      accelerator: "CmdOrCtrl+Shift+Backspace",
       action: () => api.cleanUp(),
     });
   }
@@ -109,9 +144,9 @@ async function popup(entries: Entry[]): Promise<void> {
   await menu.popup();
 }
 
-/** The native right-click menu for a queue row. */
-export function showRowMenu(item: Item): Promise<void> {
-  return popup(rowMenuEntries(item));
+/** The native right-click menu for one or more selected rows. */
+export function showRowMenu(items: Item[]): Promise<void> {
+  return popup(rowMenuEntries(items));
 }
 
 /** The native right-click menu for the empty part of the list. */

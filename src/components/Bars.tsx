@@ -160,7 +160,7 @@ export function Footer({ snapshot }: { snapshot: Snapshot }) {
               type="button"
               className="ib"
               aria-label="Clean up"
-              title="Clean up ⌘K"
+              title="Clean up ⌘⇧⌫"
               onClick={() => {
                 if (!leaving) api.cleanUp();
               }}

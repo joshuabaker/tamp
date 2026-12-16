@@ -7,7 +7,9 @@ export const api = {
   getState: () => invoke<Snapshot>("get_state"),
   addPaths: (paths: string[]) => invoke<void>("add_paths", { paths }),
   chooseFiles: () => invoke<void>("choose_files"),
-  removeItems: (ids: number[]) => invoke<void>("remove_items", { ids }),
+  /** Resolves false if a compressing video was among them and the person
+   * chose not to stop it. */
+  removeItems: (ids: number[]) => invoke<boolean>("remove_items", { ids }),
   moveItem: (id: number, before: number | null) =>
     invoke<void>("move_item", { id, before }),
   retryItem: (id: number) => invoke<void>("retry_item", { id }),

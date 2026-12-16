@@ -27,8 +27,8 @@ mod app {
 
     use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
     use tauri::{
-        AppHandle, Manager, RunEvent, State, TitleBarStyle, WebviewUrl, WebviewWindowBuilder,
-        WindowEvent,
+        AppHandle, Emitter, Manager, RunEvent, State, TitleBarStyle, WebviewUrl,
+        WebviewWindowBuilder, WindowEvent,
     };
     use tauri_plugin_opener::OpenerExt;
 
@@ -58,8 +58,38 @@ mod app {
     }
 
     #[tauri::command]
-    fn remove_items(app: AppHandle, queue: Q, ids: Vec<u64>) {
-        queue.remove(&app, &ids);
+    async fn remove_items(app: AppHandle, queue: Q<'_>, ids: Vec<u64>) -> Result<bool, ()> {
+        let queue = Arc::clone(&queue);
+        let Some(name) = queue.compressing_among(&ids) else {
+            queue.remove(&app, &ids, false);
+            return Ok(true);
+        };
+        // A video that's compressing is only removed once the person says
+        // to stop it.
+        let Some(main) = app.get_webview_window("main") else {
+            return Ok(false);
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        macos::alert(
+            &main,
+            format!("Stop compressing \u{201c}{name}\u{201d}?"),
+            "It\u{2019}s still compressing. Removing it stops it and deletes the unfinished file."
+                .into(),
+            vec!["Stop and Remove".into(), "Cancel".into()],
+            None,
+            move |button, _| {
+                let _ = tx.send(button == 0);
+            },
+        );
+        // The sheet answers on the main thread; wait off it. No answer (the
+        // sheet couldn't show) counts as Cancel.
+        let stop = tauri::async_runtime::spawn_blocking(move || rx.recv().unwrap_or(false))
+            .await
+            .unwrap_or(false);
+        if stop {
+            queue.remove(&app, &ids, true);
+        }
+        Ok(stop)
     }
 
     #[tauri::command]
@@ -213,6 +243,21 @@ mod app {
         });
     }
 
+    /// Videos opened with Tamp before the queue exists, added once it does.
+    #[derive(Default)]
+    struct OpenedEarly(Mutex<Vec<PathBuf>>);
+
+    /// Edit > Select All: in Settings it does what Select All normally does
+    /// (selects a field's text); anywhere else it selects every video.
+    fn select_all(app: &AppHandle) {
+        let settings = app.get_webview_window("settings");
+        if settings.is_some_and(|w| w.is_focused().unwrap_or(false)) {
+            macos::on_main(app, macos::select_all);
+        } else {
+            let _ = app.emit_to("main", "select-all", ());
+        }
+    }
+
     fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         let sep = || PredefinedMenuItem::separator(app);
         let app_menu = Submenu::with_items(
@@ -240,7 +285,13 @@ mod app {
             &[
                 &MenuItem::with_id(app, "add", "Add videos…", true, Some("CmdOrCtrl+O"))?,
                 // Enabled by the queue once there's something to clear.
-                &MenuItem::with_id(app, "clean-up", "Clean up", false, Some("CmdOrCtrl+K"))?,
+                &MenuItem::with_id(
+                    app,
+                    "clean-up",
+                    "Clean up",
+                    false,
+                    Some("CmdOrCtrl+Shift+Backspace"),
+                )?,
                 &sep()?,
                 &PredefinedMenuItem::close_window(app, None)?,
             ],
@@ -256,7 +307,9 @@ mod app {
                 &PredefinedMenuItem::cut(app, None)?,
                 &PredefinedMenuItem::copy(app, None)?,
                 &PredefinedMenuItem::paste(app, None)?,
-                &PredefinedMenuItem::select_all(app, None)?,
+                // Selects every video in the main window, and the text in a
+                // Settings field.
+                &MenuItem::with_id(app, "select-all", "Select All", true, Some("CmdOrCtrl+A"))?,
             ],
         )?;
         let window = Submenu::with_items(
@@ -289,11 +342,13 @@ mod app {
             .plugin(tauri_plugin_opener::init())
             .plugin(tauri_plugin_notification::init())
             .plugin(tauri_plugin_updater::Builder::new().build())
+            .manage(OpenedEarly::default())
             .menu(menu)
             .on_menu_event(|app, event| match event.id().as_ref() {
                 "settings" => show_settings(app),
                 "add" => choose_and_add(app, Arc::clone(&app.state::<Arc<Queue>>())),
                 "clean-up" => app.state::<Arc<Queue>>().clean_up(app),
+                "select-all" => select_all(app),
                 "check-updates" => {
                     if let Some(main) = app.get_webview_window("main") {
                         let _ = main.set_focus();
@@ -319,6 +374,13 @@ mod app {
                 let first_launch = !settings_file.exists();
                 let queue = Queue::new("main", Settings::load(&settings_file), shared);
                 app.manage(Arc::new(queue));
+                // Videos opened with Tamp while it was launching.
+                let early = std::mem::take(&mut *app.state::<OpenedEarly>().0.lock().unwrap());
+                if !early.is_empty() {
+                    let queue = Arc::clone(&app.state::<Arc<Queue>>());
+                    let handle = app.handle().clone();
+                    std::thread::spawn(move || queue.add_paths(&handle, early));
+                }
                 if let Some(main) = app.get_webview_window("main") {
                     macos::use_toolbar_layout(&main);
                     show_soon(main);
@@ -400,7 +462,13 @@ mod app {
                     let _ = main.unminimize();
                     let _ = main.set_focus();
                 }
-                let queue = Arc::clone(&app.state::<Arc<Queue>>());
+                // Opening videos with Tamp while it isn't running delivers
+                // them before setup has made the queue: keep them until then.
+                let Some(queue) = app.try_state::<Arc<Queue>>() else {
+                    app.state::<OpenedEarly>().0.lock().unwrap().extend(paths);
+                    return;
+                };
+                let queue = Arc::clone(&queue);
                 let handle = app.clone();
                 std::thread::spawn(move || queue.add_paths(&handle, paths));
             }

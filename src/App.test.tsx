@@ -1,3 +1,4 @@
+import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import {
   act,
@@ -13,24 +14,38 @@ import { useStore } from "./store";
 import { done, item, snapshot } from "./test/fixtures";
 import type { Snapshot } from "./types";
 
-vi.mock("./rowMenu", () => ({ showRowMenu: vi.fn(), showListMenu: vi.fn() }));
+vi.mock("./rowMenu", async (original) => ({
+  ...(await original<typeof import("./rowMenu")>()),
+  showRowMenu: vi.fn(),
+  showListMenu: vi.fn(),
+}));
 
 let state: Snapshot;
+/** What remove_items answers: false when the person chose not to stop a
+ * compressing video. */
+let removeAnswer = true;
 const calls: { cmd: string; args: unknown }[] = [];
 const called = (cmd: string) => calls.filter((c) => c.cmd === cmd);
 
 beforeEach(() => {
   calls.length = 0;
+  removeAnswer = true;
   mockWindows("main");
   mockIPC(
     (cmd, args) => {
       calls.push({ cmd, args });
       if (cmd === "get_state") return state;
+      if (cmd === "remove_items") return removeAnswer;
       return null;
     },
     { shouldMockEvents: true },
   );
-  useStore.setState({ snapshot: null, selectedId: null });
+  useStore.setState({
+    snapshot: null,
+    selected: [],
+    anchor: null,
+    cursor: null,
+  });
   window.history.replaceState({}, "", "/");
 });
 
@@ -117,12 +132,12 @@ describe("queue", () => {
   it("selects with the arrow keys and opens on double-click", async () => {
     await renderApp(snapshot({ items }));
     fireEvent.keyDown(window, { key: "ArrowDown" });
-    expect(useStore.getState().selectedId).toBe(1);
+    expect(useStore.getState().selected).toEqual([1]);
     fireEvent.keyDown(window, { key: "ArrowDown" });
     fireEvent.keyDown(window, { key: "ArrowDown" });
-    expect(useStore.getState().selectedId).toBe(3);
+    expect(useStore.getState().selected).toEqual([3]);
     fireEvent.keyDown(window, { key: "ArrowUp" });
-    expect(useStore.getState().selectedId).toBe(2);
+    expect(useStore.getState().selected).toEqual([2]);
     fireEvent.doubleClick(screen.getByText("clip4.mov"));
     expect(called("open_item")[0].args).toMatchObject({ id: 4 });
   });
@@ -130,18 +145,91 @@ describe("queue", () => {
   it("selects a row on click and removes it with Delete", async () => {
     await renderApp(snapshot({ items }));
     fireEvent.pointerDown(screen.getByText("clip3.mov"));
-    expect(useStore.getState().selectedId).toBe(3);
-    fireEvent.keyDown(window, { key: "Backspace" });
+    expect(useStore.getState().selected).toEqual([3]);
+    await act(async () => {
+      fireEvent.keyDown(window, { key: "Backspace" });
+    });
     expect(called("remove_items")[0].args).toMatchObject({ ids: [3] });
+    expect(useStore.getState().selected).toEqual([4]);
+    // ⌘⌫ does nothing here, and ⌘⇧⌫ is Clean up, from the menu.
+    fireEvent.keyDown(window, { key: "Backspace", metaKey: true });
+    fireEvent.keyDown(window, {
+      key: "Backspace",
+      metaKey: true,
+      shiftKey: true,
+    });
+    expect(called("remove_items")).toHaveLength(1);
+  });
+
+  it("extends the selection with Shift and ⌘, as in Finder", async () => {
+    await renderApp(snapshot({ items }));
+    fireEvent.pointerDown(screen.getByText("clip2.mov"));
+    fireEvent.pointerDown(screen.getByText("clip4.mov"), { shiftKey: true });
+    expect(useStore.getState().selected).toEqual([2, 3, 4]);
+    fireEvent.pointerDown(screen.getByText("clip3.mov"), { metaKey: true });
+    expect(useStore.getState().selected).toEqual([2, 4]);
+    fireEvent.pointerDown(screen.getByText("clip1.mov"), { metaKey: true });
+    expect(useStore.getState().selected).toEqual([1, 2, 4]);
+    // A plain click selects only that row.
+    fireEvent.pointerDown(screen.getByText("clip3.mov"));
+    expect(useStore.getState().selected).toEqual([3]);
+    fireEvent.keyDown(window, { key: "ArrowUp", shiftKey: true });
+    fireEvent.keyDown(window, { key: "ArrowUp", shiftKey: true });
+    expect(useStore.getState().selected).toEqual([1, 2, 3]);
+    fireEvent.keyDown(window, { key: "ArrowDown", shiftKey: true });
+    expect(useStore.getState().selected).toEqual([2, 3]);
+  });
+
+  it("opens and removes every selected video", async () => {
+    await renderApp(snapshot({ items }));
+    fireEvent.pointerDown(screen.getByText("clip2.mov"));
+    fireEvent.pointerDown(screen.getByText("clip3.mov"), { shiftKey: true });
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(called("open_item").map((c) => c.args)).toEqual([
+      { id: 2 },
+      { id: 3 },
+    ]);
+    // Video 2 is compressing: Tamp asks first, and here the answer is no.
+    removeAnswer = false;
+    await act(async () => {
+      fireEvent.keyDown(window, { key: "Delete" });
+    });
+    expect(called("remove_items")[0].args).toEqual({ ids: [2, 3] });
+    expect(useStore.getState().selected).toEqual([2, 3]);
+    removeAnswer = true;
+    await act(async () => {
+      fireEvent.keyDown(window, { key: "Delete" });
+    });
+    expect(useStore.getState().selected).toEqual([4]);
+  });
+
+  it("selects every video from Edit > Select All", async () => {
+    await renderApp(snapshot({ items }));
+    await act(() => emit("select-all"));
+    expect(useStore.getState().selected).toEqual([1, 2, 3, 4]);
+  });
+
+  it("right-clicking a selected row shows the menu for the selection", async () => {
+    await renderApp(snapshot({ items }));
+    fireEvent.pointerDown(screen.getByText("clip2.mov"));
+    fireEvent.pointerDown(screen.getByText("clip3.mov"), { shiftKey: true });
+    fireEvent.contextMenu(screen.getByText("clip3.mov"));
+    expect(showRowMenu).toHaveBeenLastCalledWith([
+      expect.objectContaining({ id: 2 }),
+      expect.objectContaining({ id: 3 }),
+    ]);
+    // Any other row is selected on its own.
+    fireEvent.contextMenu(screen.getByText("clip1.mov"));
+    expect(useStore.getState().selected).toEqual([1]);
   });
 
   it("shows the Remove menu on right-click", async () => {
     await renderApp(snapshot({ items }));
     fireEvent.contextMenu(screen.getByText("clip3.mov"));
-    expect(useStore.getState().selectedId).toBe(3);
-    expect(showRowMenu).toHaveBeenCalledWith(
+    expect(useStore.getState().selected).toEqual([3]);
+    expect(showRowMenu).toHaveBeenCalledWith([
       expect.objectContaining({ id: 3 }),
-    );
+    ]);
   });
 
   it("shows a row's details after hovering it briefly", async () => {
