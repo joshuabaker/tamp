@@ -4,7 +4,7 @@ Each release's notes are taken from its section here. Versions follow
 [semver](https://semver.org); the build number in brackets, such as
 1.0.0 (42), counts every commit and only ever goes up.
 
-## Unreleased
+## 0.1.0
 
 The first release.
 
