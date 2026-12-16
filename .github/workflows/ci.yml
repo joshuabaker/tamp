@@ -11,6 +11,11 @@ on:
   workflow_dispatch:
   # Run by the release workflow, which only builds once these pass.
   workflow_call:
+    inputs:
+      os:
+        description: The runner to test on, the same one the release builds on.
+        type: string
+        default: macos-15
 
 permissions:
   contents: read
@@ -25,12 +30,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # One Apple Silicon runner, the same one releases build on, to save
-        # minutes. Tamp also targets macOS 13 and 14 (no longer offered as
-        # Apple Silicon runners); builds are linked for 13 with
-        # MACOSX_DEPLOYMENT_TARGET. Add macos-26 here once GitHub reliably
-        # has capacity for it.
-        os: [macos-15]
+        # One Apple Silicon runner to save minutes: macos-15, or the release
+        # workflow's runner when it calls this. Tamp also targets macOS 13
+        # and 14 (no longer offered as Apple Silicon runners); builds are
+        # linked for 13 with MACOSX_DEPLOYMENT_TARGET.
+        os: ["${{ inputs.os || 'macos-15' }}"]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5

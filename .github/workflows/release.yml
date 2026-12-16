@@ -13,12 +13,15 @@ jobs:
   # unless every check and test passes.
   test:
     uses: ./.github/workflows/ci.yml
+    with:
+      os: macos-26
     permissions:
       contents: read
 
   release:
     needs: test
-    runs-on: macos-15
+    # macOS 26: GitHub often had no macOS 15 Apple Silicon runner free.
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
         with:
@@ -65,7 +68,7 @@ jobs:
           path: |
             src-tauri/target/ffmpeg/bin
             src-tauri/target/ffmpeg/VERSIONS
-          key: ffmpeg-macos-15-${{ hashFiles('scripts/build-ffmpeg.sh', 'scripts/ffmpeg-versions.sh', 'scripts/ffmpeg-patches/*') }}
+          key: ffmpeg-macos-26-${{ hashFiles('scripts/build-ffmpeg.sh', 'scripts/ffmpeg-versions.sh', 'scripts/ffmpeg-patches/*') }}
       - run: scripts/setup-sidecars.sh
 
       - name: List the open-source components built in
