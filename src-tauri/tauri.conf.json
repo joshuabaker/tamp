@@ -36,7 +36,7 @@
     "active": true,
     "targets": ["app", "dmg"],
     "category": "public.app-category.video",
-    "copyright": "Copyright \u00a9 2026 Joshua Baker",
+    "copyright": "Copyright © 2026 Joshua Baker",
     "license": "GPL-3.0-only",
     "licenseFile": "../LICENSE.md",
     "externalBin": ["binaries/ffmpeg", "binaries/ffprobe"],
