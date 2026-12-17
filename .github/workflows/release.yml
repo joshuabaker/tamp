@@ -112,9 +112,7 @@ jobs:
         run: |
           bundle=src-tauri/target/release/bundle
           mkdir -p out
-          # Named with the version and build, like Tamp-1.2.3-45.dmg.
-          cp "$bundle/dmg/Tamp_${VERSION}_aarch64.dmg" "out/Tamp-${VERSION}-${BUILD}.dmg"
-          # The same file under a stable name for the website and Gumroad:
+          # One name in every release, so the website and Gumroad can link to
           # releases/latest/download/Tamp.dmg
           cp "$bundle/dmg/Tamp_${VERSION}_aarch64.dmg" out/Tamp.dmg
           cp "$bundle/macos/Tamp.app.tar.gz" "$bundle/macos/Tamp.app.tar.gz.sig" out/
