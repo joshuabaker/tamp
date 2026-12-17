@@ -1,7 +1,6 @@
-<h1>
-  <img src="docs/design/app-icon-readme.png" width="32" height="39" alt="Tamp app icon" align="absmiddle">
-  Tamp
-</h1>
+<img src="docs/design/readme-banner.jpg" width="800" alt="Tamp in the macOS Dock, between Finder and Safari">
+
+# Tamp
 
 Tamp makes your videos smaller without making them look worse.
 
@@ -10,9 +9,3 @@ Drop in videos or folders and Tamp re-encodes each one to HEVC at the smallest s
 The new files play in QuickTime and on iPhone, iPad and Apple TV, and keep their creation date, location and orientation. Tamp favours quality over speed, so it takes its time.
 
 Tamp runs on Macs with Apple Silicon and macOS 13 or later.
-
-## Licence and trademarks
-
-Tamp is free software under the [GNU General Public License v3.0](LICENSE.md). Bundled programs and their licences are listed in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
-
-"Tamp" and the Tamp icon are trademarks of Joshua Baker. The licence covers the code, not the name or the icon, so a fork or modified version needs a different name and icon.
