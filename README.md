@@ -1,5 +1,5 @@
 <h1>
-  <img src="docs/design/app-icon-readme.png" width="32" height="32" alt="Tamp app icon" align="absmiddle">
+  <img src="docs/design/app-icon-readme.png" width="32" height="39" alt="Tamp app icon" align="absmiddle">
   Tamp
 </h1>
 
