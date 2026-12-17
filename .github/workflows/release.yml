@@ -95,6 +95,19 @@ jobs:
           pnpm tauri build --bundles app,dmg --config \
             "{\"bundle\":{\"createUpdaterArtifacts\":true,\"macOS\":{\"bundleVersion\":\"$BUILD\"}}}"
 
+      # Tauri notarises the app inside the disk image but not the image
+      # itself, and Gatekeeper refuses to open a downloaded image that isn't.
+      - name: Notarise the disk image
+        env:
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          dmg="src-tauri/target/release/bundle/dmg/Tamp_${VERSION}_aarch64.dmg"
+          xcrun notarytool submit "$dmg" --wait \
+            --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER"
+          xcrun stapler staple "$dmg"
+          spctl -a -vv -t open --context context:primary-signature "$dmg"
+
       - name: Gather the release files
         run: |
           bundle=src-tauri/target/release/bundle
