@@ -725,6 +725,22 @@ impl Queue {
     }
 
     /// The file to play or preview: the new one once it's done.
+    /// The originals of these items that still exist, or the compressed
+    /// files of those that are done, in list order.
+    pub fn paths(&self, ids: &[u64], compressed: bool) -> Vec<PathBuf> {
+        let st = self.state.lock().unwrap();
+        st.items
+            .iter()
+            .filter(|i| ids.contains(&i.id))
+            .filter_map(|i| match (&i.outcome, compressed) {
+                (Some(Outcome::Done { output, .. }), true) => Some(output.clone()),
+                (_, true) => None,
+                (_, false) => Some(i.path.clone()),
+            })
+            .filter(|p| p.exists())
+            .collect()
+    }
+
     pub fn playable_path(&self, id: u64) -> Option<PathBuf> {
         let st = self.state.lock().unwrap();
         let item = st.items.iter().find(|i| i.id == id)?;
@@ -930,6 +946,9 @@ impl Queue {
                 }
                 match result {
                     Ok(outcome) => {
+                        if let Outcome::Done { output, .. } = &outcome {
+                            macos::note_changed(output);
+                        }
                         item.status = match outcome {
                             Outcome::Done { .. } => Status::Done,
                             Outcome::Skipped { .. } => Status::Skipped,

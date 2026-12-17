@@ -13,7 +13,7 @@ use objc2_app_kit::{
     NSModalResponseOK, NSOpenPanel, NSTitlebarSeparatorStyle, NSToolbar, NSWindow,
     NSWindowToolbarStyle, NSWorkspace,
 };
-use objc2_foundation::{NSFileManager, NSString, NSURL};
+use objc2_foundation::{NSArray, NSFileManager, NSString, NSURL};
 use tauri::{AppHandle, Runtime};
 
 use crate::error::{Error, Result};
@@ -78,6 +78,29 @@ pub fn trash(path: &Path) -> Result<()> {
     NSFileManager::defaultManager()
         .trashItemAtURL_resultingItemURL_error(&url, None)
         .map_err(|e| Error::Trash(e.localizedDescription().to_string()))
+}
+
+/// Tells Finder a file has appeared or changed, so an open window shows it.
+/// Finder can miss a hidden in-progress file being renamed to its final name.
+pub fn note_changed(path: &Path) {
+    let workspace = NSWorkspace::sharedWorkspace();
+    workspace.noteFileSystemChanged_(&NSString::from_str(&path.to_string_lossy()));
+    if let Some(folder) = path.parent() {
+        workspace.noteFileSystemChanged_(&NSString::from_str(&folder.to_string_lossy()));
+    }
+}
+
+/// Opens Finder with these files selected (one window per folder).
+pub fn reveal(paths: &[PathBuf]) {
+    let urls: Vec<Retained<NSURL>> = paths
+        .iter()
+        .map(|p| NSURL::fileURLWithPath(&NSString::from_str(&p.to_string_lossy())))
+        .collect();
+    if urls.is_empty() {
+        return;
+    }
+    NSWorkspace::sharedWorkspace()
+        .activateFileViewerSelectingURLs(&NSArray::from_retained_slice(&urls));
 }
 
 /// Whether macOS treats `path` as a package (Photos library, app, …).

@@ -54,9 +54,37 @@ export function rowMenuEntries(items: Item[]): Entry[] {
   const cancellable = where(
     (i) => i.status === "waiting" || i.status === "compressing",
   );
+  const compressed = where((i) => i.outcome?.kind === "done");
+  // Replacing the original leaves one file, which is the compressed one.
+  const originals = where(
+    (i) => !(i.outcome?.kind === "done" && i.outcome.replacedOriginal),
+  );
   const entries: Entry[] = [
     { id: "open", text: "Open", action: () => openVideos(items) },
   ];
+  const both = originals.length > 0 && compressed.length > 0;
+  if (originals.length > 0) {
+    entries.push({
+      id: "show-original",
+      text: both ? "Show Original in Finder" : "Show in Finder",
+      action: () =>
+        api.revealItems(
+          originals.map((i) => i.id),
+          false,
+        ),
+    });
+  }
+  if (compressed.length > 0) {
+    entries.push({
+      id: "show-compressed",
+      text: both ? "Show Compressed in Finder" : "Show in Finder",
+      action: () =>
+        api.revealItems(
+          compressed.map((i) => i.id),
+          true,
+        ),
+    });
+  }
   if (failed.length > 0) {
     entries.push({
       id: "retry",

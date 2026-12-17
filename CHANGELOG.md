@@ -8,6 +8,8 @@ Each release's notes are taken from its section here. Versions follow
 
 - New files are named `name.tamp.ext` instead of `name.hevc.ext`. Folders added to Tamp still skip files Tamp 0.1.0 made.
 - The app icon has macOS 26's corner shape.
+- Right-click a video to show the original or the compressed file in Finder.
+- New files appear in an open Finder window straight away.
 
 ## 0.1.0
 

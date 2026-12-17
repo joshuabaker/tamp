@@ -26,4 +26,6 @@ export const api = {
   openSettings: () => invoke<void>("open_settings"),
   openNotificationSettings: () => invoke<void>("open_notification_settings"),
   openItem: (id: number) => invoke<void>("open_item", { id }),
+  revealItems: (ids: number[], compressed: boolean) =>
+    invoke<void>("reveal_items", { ids, compressed }),
 };

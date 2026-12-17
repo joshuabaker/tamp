@@ -14,6 +14,7 @@ describe("row menu", () => {
   it("offers Open, Cancel and Remove for a waiting video", () => {
     expect(ids(rowMenuEntries([item(1)]))).toEqual([
       "open",
+      "show-original",
       "cancel",
       "-",
       "remove",
@@ -23,6 +24,7 @@ describe("row menu", () => {
   it("offers Add to queue for a cancelled video", () => {
     expect(ids(rowMenuEntries([item(1, { status: "cancelled" })]))).toEqual([
       "open",
+      "show-original",
       "requeue",
       "-",
       "remove",
@@ -39,6 +41,7 @@ describe("row menu", () => {
   it("offers Try Again for a failed video", () => {
     expect(ids(rowMenuEntries([item(1, { status: "failed" })]))).toEqual([
       "open",
+      "show-original",
       "retry",
       "-",
       "remove",
@@ -54,6 +57,7 @@ describe("row menu", () => {
     const entries = rowMenuEntries(selection);
     expect(ids(entries)).toEqual([
       "open",
+      "show-original",
       "retry",
       "requeue",
       "cancel",
@@ -63,6 +67,30 @@ describe("row menu", () => {
     const remove = entries.find((e) => e !== "separator" && e.id === "remove");
     expect(remove).toMatchObject({ text: "Remove 3 videos" });
     expect(remove).not.toMatchObject({ enabled: false });
+  });
+
+  it("shows the original and the compressed file in Finder", () => {
+    const entries = rowMenuEntries([done(1, 1)]);
+    const text = (id: string) =>
+      entries.find((e) => e !== "separator" && e.id === id);
+    expect(text("show-original")).toMatchObject({
+      text: "Show Original in Finder",
+    });
+    expect(text("show-compressed")).toMatchObject({
+      text: "Show Compressed in Finder",
+    });
+  });
+
+  it("offers one Show in Finder once the original was replaced", () => {
+    const replaced = done(1, 1);
+    if (replaced.outcome?.kind === "done") {
+      replaced.outcome.replacedOriginal = true;
+    }
+    const entries = rowMenuEntries([replaced]);
+    expect(ids(entries)).not.toContain("show-original");
+    expect(
+      entries.find((e) => e !== "separator" && e.id === "show-compressed"),
+    ).toMatchObject({ text: "Show in Finder" });
   });
 
   it("can remove a video that's compressing, with Delete", () => {

@@ -173,6 +173,14 @@ mod app {
             .map_err(|e| e.to_string())
     }
 
+    /// Shows these videos in Finder: the originals, or the compressed files
+    /// of those that are done.
+    #[tauri::command]
+    fn reveal_items(app: AppHandle, queue: Q, ids: Vec<u64>, compressed: bool) {
+        let paths = queue.paths(&ids, compressed);
+        let _ = macos::on_main(&app, move |_| macos::reveal(&paths));
+    }
+
     fn choose_and_add(app: &AppHandle, queue: Arc<Queue>) {
         // Not while "Include subfolders?" is waiting for an answer.
         if queue.asking() {
@@ -442,6 +450,7 @@ mod app {
                 open_settings,
                 open_notification_settings,
                 open_item,
+                reveal_items,
             ])
             .build(tauri::generate_context!())
             .expect("error while building tauri application");
