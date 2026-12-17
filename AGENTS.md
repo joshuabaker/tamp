@@ -25,6 +25,7 @@ pnpm install              # install front-end dependencies
 scripts/setup-sidecars.sh # build ffmpeg once (several minutes), then copy it into src-tauri/binaries
 pnpm tauri dev            # run the app in development
 pnpm tauri build          # local release build (never publish it, see below)
+scripts/make-dmg.sh src-tauri/target/release/bundle/macos/Tamp.app out/Tamp.dmg  # its disk image
 pnpm test                 # front-end tests (Vitest)
 pnpm lint                 # Biome lint and format check (code files only, not Markdown)
 pnpm format               # Biome check --write: apply formatting and safe fixes
@@ -69,6 +70,12 @@ Before you call a change done, run the lint, typecheck and test commands for eac
 - There is one window, one queue and one set of settings (`src-tauri/src/queue.rs`). Settings apply app-wide and are saved for the next launch; a video already compressing or done keeps the settings it started with. There is no New Window (⌘N).
 - Videos and folders can also be dropped on the Dock icon or opened with Tamp from Finder (`RunEvent::Opened` in `lib.rs`); they're added exactly like a drop on the window. The bundle declares mp4, mov, m4v and folders with rank Alternate (`bundle.fileAssociations`), so Tamp appears in Open With but never becomes the default app.
 - The queue is keyboard-driven too, and selects like Finder: click or ↑/↓ selects, Shift-click or Shift-↑/↓ extends, ⌘-click toggles, ⌘A (Edit > Select All, a custom menu item that selects text instead when Settings is in front) selects all. Double-click or Return opens in the default app, Delete or right-click > Remove removes (a compressing video only after a native "Stop compressing?" sheet, then it stops in the background), and the right-click menu acts on the whole selection. Clean up is ⌘⇧⌫. There is no hover play button and no Quick Look.
+
+## Installer disk image
+
+- `scripts/make-dmg.sh` makes `Tamp.dmg`, not Tauri (`bundle.targets` is only `app`): Tauri's disk image detaches before Finder saves the window layout, so its background and icon positions are lost.
+- The window is a fixed layout in `src-tauri/dmg/`: `background.tiff` (drawn by `scripts/dmg-background.sh` with ImageMagick, 1x and 2x) and `DS_Store` (Finder's saved layout: window size, 128pt icons and their positions, and the background). The icons' artwork and labels have the same margin on all four sides, and the arrow is centred between the artwork. Change the background and the layout together.
+- The background is light on purpose: Finder draws a background picture over white and its icon labels in black, even in dark mode.
 
 ## App icon
 

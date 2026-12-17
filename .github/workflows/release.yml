@@ -82,27 +82,48 @@ jobs:
           printf '%s' "$APPLE_API_KEY_P8" >"$key"
           echo "APPLE_API_KEY_PATH=$key" >>"$GITHUB_ENV"
 
-      - name: Build, sign and notarise
+      # The Developer ID certificate in a keychain of the job's own, so the
+      # disk image can be signed after Tauri has finished with the app (Tauri
+      # deletes any keychain it makes itself).
+      - name: Import the signing certificate
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -base64 24)"
+          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode >"$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" \
+            -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/certificate.p12"
+
+      - name: Build, sign and notarise the app
+        env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          pnpm tauri build --bundles app,dmg --config \
+          pnpm tauri build --bundles app --config \
             "{\"bundle\":{\"createUpdaterArtifacts\":true,\"macOS\":{\"bundleVersion\":\"$BUILD\"}}}"
 
-      # Tauri notarises the app inside the disk image but not the image
-      # itself, and Gatekeeper refuses to open a downloaded image that isn't.
-      - name: Notarise the disk image
+      # Made by scripts/make-dmg.sh rather than Tauri, whose disk image loses
+      # the window layout. Notarised as well as the app inside it, because
+      # Gatekeeper refuses to open a downloaded image that isn't.
+      - name: Make, sign and notarise the disk image
         env:
+          TAMP_DMG_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
         run: |
-          dmg="src-tauri/target/release/bundle/dmg/Tamp_${VERSION}_aarch64.dmg"
+          dmg=src-tauri/target/release/bundle/dmg/Tamp.dmg
+          scripts/make-dmg.sh src-tauri/target/release/bundle/macos/Tamp.app "$dmg"
           xcrun notarytool submit "$dmg" --wait \
             --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER"
           xcrun stapler staple "$dmg"
@@ -114,7 +135,7 @@ jobs:
           mkdir -p out
           # One name in every release, so the website and Gumroad can link to
           # releases/latest/download/Tamp.dmg
-          cp "$bundle/dmg/Tamp_${VERSION}_aarch64.dmg" out/Tamp.dmg
+          cp "$bundle/dmg/Tamp.dmg" out/
           cp "$bundle/macos/Tamp.app.tar.gz" "$bundle/macos/Tamp.app.tar.gz.sig" out/
           python3 - <<'PY'
           import json, os, datetime, pathlib

@@ -34,7 +34,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["app", "dmg"],
+    "targets": ["app"],
     "category": "public.app-category.video",
     "copyright": "Copyright © 2026 Joshua Baker",
     "license": "GPL-3.0-only",
