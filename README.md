@@ -1,6 +1,7 @@
-<img src="docs/design/app-icon-256.png" width="128" height="128" alt="Tamp app icon">
-
-# Tamp
+<h1>
+  <img src="docs/design/app-icon-readme.png" width="32" height="32" alt="Tamp app icon" align="absmiddle">
+  Tamp
+</h1>
 
 Tamp makes your videos smaller without making them look worse.
 
