@@ -28,10 +28,12 @@ pub fn is_hidden(path: &Path) -> bool {
         .is_some_and(|n| n.starts_with('.'))
 }
 
+/// `name.tamp.ext`, or `name.hevc.ext` from Tamp 0.1.0.
 pub fn is_tamp_output(path: &Path) -> bool {
     path.file_name()
         .and_then(|n| n.to_str())
-        .is_some_and(|n| n.to_ascii_lowercase().contains(".hevc."))
+        .map(|n| n.to_ascii_lowercase())
+        .is_some_and(|n| n.contains(".tamp.") || n.contains(".hevc."))
 }
 
 /// A supported video that isn't hidden and isn't one of Tamp's outputs.
@@ -118,9 +120,11 @@ mod tests {
     #[test]
     fn filters_names() {
         assert!(is_hidden(Path::new("/a/.b.mov")));
+        assert!(is_tamp_output(Path::new("/a/clip.tamp.mov")));
         assert!(is_tamp_output(Path::new("/a/clip.hevc.mov")));
         assert!(is_tamp_output(Path::new("/a/clip 2.HEVC.MP4")));
         assert!(!is_tamp_output(Path::new("/a/hevc-clip.mov")));
+        assert!(!is_tamp_output(Path::new("/a/tamp-clip.mov")));
     }
 
     #[test]
@@ -132,6 +136,7 @@ mod tests {
             "c.m4v",
             "d.mkv",
             ".hidden.mov",
+            "a.tamp.mov",
             "a.hevc.mov",
             "notes.txt",
             "sub/e.mov",

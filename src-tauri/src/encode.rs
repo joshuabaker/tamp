@@ -372,7 +372,7 @@ pub fn thumbnail_args(info: &MediaInfo, src: &Path, out: &Path) -> Vec<OsString>
     ]
 }
 
-/// `clip.mov` → `clip.hevc.mov`, next to the original.
+/// `clip.mov` → `clip.tamp.mov`, next to the original.
 pub fn output_path(src: &Path) -> PathBuf {
     let stem = src
         .file_stem()
@@ -382,7 +382,7 @@ pub fn output_path(src: &Path) -> PathBuf {
         .extension()
         .map(|s| s.to_string_lossy())
         .unwrap_or_default();
-    src.with_file_name(format!("{stem}.hevc.{ext}"))
+    src.with_file_name(format!("{stem}.tamp.{ext}"))
 }
 
 /// Expands a Custom save pattern for `src`. `{path}` is the original's
@@ -685,10 +685,10 @@ mod tests {
     fn numbers_taken_paths() {
         let dir = std::env::temp_dir().join(format!("tamp-free-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let first = dir.join("Clip.hevc.mov");
+        let first = dir.join("Clip.tamp.mov");
         assert_eq!(free_path(&first), first);
         std::fs::write(&first, b"x").unwrap();
-        assert_eq!(free_path(&first), dir.join("Clip 2.hevc.mov"));
+        assert_eq!(free_path(&first), dir.join("Clip 2.tamp.mov"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -696,7 +696,7 @@ mod tests {
     fn names_outputs() {
         assert_eq!(
             output_path(Path::new("/v/Holiday.MOV")),
-            PathBuf::from("/v/Holiday.hevc.MOV")
+            PathBuf::from("/v/Holiday.tamp.MOV")
         );
         assert_eq!(
             partial_path(Path::new("/v/a.mp4")),

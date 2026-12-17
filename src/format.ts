@@ -71,13 +71,13 @@ export const skipOptions: Option<number>[] = [
   { value: 0, name: "Never skip" },
 ];
 
-export const DEFAULT_PATTERN = "{path}/{filename}.hevc.{ext}";
+export const DEFAULT_PATTERN = "{path}/{filename}.tamp.{ext}";
 
 export const saveOptions: Option<OutputMode>[] = [
   {
     value: "nextToOriginal",
     name: "Next to the original",
-    description: "Saved in the same folder, as filename.hevc.ext.",
+    description: "Saved in the same folder, as filename.tamp.ext.",
   },
   {
     value: "replaceOriginal",

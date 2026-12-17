@@ -24,7 +24,9 @@ pub enum OutputMode {
 }
 
 /// The Custom save location's default: the same as "Next to the original".
-pub const DEFAULT_PATTERN: &str = "{path}/{filename}.hevc.{ext}";
+pub const DEFAULT_PATTERN: &str = "{path}/{filename}.tamp.{ext}";
+/// The default before 0.1.1. Settings saved with it move to the new default.
+const OLD_DEFAULT_PATTERN: &str = "{path}/{filename}.hevc.{ext}";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -110,7 +112,7 @@ impl Settings {
 
     pub fn clamped(mut self) -> Self {
         self.custom_vmaf = self.custom_vmaf.clamp(CUSTOM_VMAF_MIN, CUSTOM_VMAF_MAX);
-        if self.output_pattern.trim().is_empty() {
+        if self.output_pattern.trim().is_empty() || self.output_pattern == OLD_DEFAULT_PATTERN {
             self.output_pattern = DEFAULT_PATTERN.to_string();
         }
         if !SKIP_CHOICES.contains(&self.skip_below) {
@@ -228,6 +230,23 @@ mod tests {
             serde_json::from_str(r#"{"quality": "balanced", "encoderSpeed": "slow"}"#).unwrap();
         assert_eq!(s.quality, Quality::Balanced);
         assert_eq!(s.skip_below, 10);
+    }
+
+    #[test]
+    fn the_old_default_name_moves_to_the_new_one() {
+        let old = Settings {
+            output_pattern: "{path}/{filename}.hevc.{ext}".into(),
+            ..Settings::default()
+        };
+        assert_eq!(old.clamped().output_pattern, DEFAULT_PATTERN);
+        let custom = Settings {
+            output_pattern: "/Out/{filename}.hevc.{ext}".into(),
+            ..Settings::default()
+        };
+        assert_eq!(
+            custom.clamped().output_pattern,
+            "/Out/{filename}.hevc.{ext}"
+        );
     }
 
     #[test]

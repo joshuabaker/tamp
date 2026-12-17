@@ -26,6 +26,6 @@ So that QuickTime, iPhone, iPad and Apple TV play every output:
 
 ## Outputs
 
-- By default the new file is saved next to the original as `name.hevc.ext`, or wherever the Custom path pattern says.
+- By default the new file is saved next to the original as `name.tamp.ext`, or wherever the Custom path pattern says.
 - "Replace the original" moves the original to the Trash, but only after the new file has been verified.
 - Nothing is ever overwritten without verifying first.

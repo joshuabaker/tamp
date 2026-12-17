@@ -5,7 +5,7 @@ export const settings: Settings = {
   customVmaf: 95,
   skipBelow: 10,
   saveTo: "nextToOriginal",
-  outputPattern: "{path}/{filename}.hevc.{ext}",
+  outputPattern: "{path}/{filename}.tamp.{ext}",
   subfolders: "ask",
   startAutomatically: false,
   keepAwake: true,
@@ -40,7 +40,7 @@ export function done(id: number, newSize: number): Item {
     status: "done",
     outcome: {
       kind: "done",
-      output: `/Videos/clip${id}.hevc.mov`,
+      output: `/Videos/clip${id}.tamp.mov`,
       size: newSize,
       savingPercent: 51,
       vmafLow: 95.2,

@@ -217,7 +217,7 @@ fn sdr_end_to_end_follows_the_apple_rules() {
     else {
         panic!("expected Done, got {outcome:?}");
     };
-    assert_eq!(output, dir.join("Clip.hevc.mov"));
+    assert_eq!(output, dir.join("Clip.tamp.mov"));
     assert!(src.exists(), "the original is kept");
     assert!(size < std::fs::metadata(&src).unwrap().len());
     assert!(vmaf_low > 80.0, "verified score {vmaf_low}");
@@ -286,7 +286,7 @@ fn variable_frame_rate_keeps_timestamps_and_converts_opus() {
     let Outcome::Done { output, .. } = outcome else {
         panic!("expected Done, got {outcome:?}");
     };
-    assert_eq!(output, dir.join("Screen.hevc.mp4"));
+    assert_eq!(output, dir.join("Screen.tamp.mp4"));
     let info = probe::probe(&t, &output).unwrap();
     assert_eq!(info.audio[0].codec, "aac", "Opus becomes AAC");
     assert_eq!(info.variable_frame_rate, src_info.variable_frame_rate);
@@ -380,7 +380,7 @@ fn small_savings_are_skipped() {
     );
     assert!(log.estimate.unwrap().saving_percent < 50.0);
     assert!(!log.stages.contains(&Stage::Encoding));
-    assert!(!dir.join("Tiny.hevc.mp4").exists());
+    assert!(!dir.join("Tiny.tamp.mp4").exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -416,7 +416,7 @@ fn no_saving_is_skipped_and_the_new_file_deleted() {
     };
     assert!(size >= original);
     assert!(log.stages.contains(&Stage::Verifying));
-    assert!(!dir.join("Small.hevc.mp4").exists());
+    assert!(!dir.join("Small.tamp.mp4").exists());
     assert!(!encode::partial_path(&encode::output_path(&src)).exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -511,7 +511,7 @@ fn uhd_60_uses_level_5_1_and_the_4k_model() {
     assert!(encode::x265_params(&info).contains("level-idc=5.1"));
 
     // A quick encode with the real arguments, at a fast preset.
-    let out = dir.join("UHD.hevc.mp4");
+    let out = dir.join("UHD.tamp.mp4");
     let enc = encode::EncodeSettings {
         crf: 30.0,
         preset: "ultrafast",

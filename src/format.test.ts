@@ -103,11 +103,11 @@ describe("row text", () => {
       status: "skipped",
       outcome: {
         kind: "skipped",
-        reason: { kind: "outputExists", path: "/Videos/clip1.hevc.mov" },
+        reason: { kind: "outputExists", path: "/Videos/clip1.tamp.mov" },
       },
     });
     expect(statusTip(exists).body).toBe(
-      "“clip1.hevc.mov” is already next to it, so this video was left alone",
+      "“clip1.tamp.mov” is already next to it, so this video was left alone",
     );
   });
 

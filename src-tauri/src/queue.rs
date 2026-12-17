@@ -1287,7 +1287,7 @@ mod tests {
         skip_if_output_exists(&mut item, &mode(OutputMode::NextToOriginal));
         assert_eq!(item.status, Status::Waiting);
 
-        std::fs::write(dir.join("Clip.hevc.mov"), b"y").unwrap();
+        std::fs::write(dir.join("Clip.tamp.mov"), b"y").unwrap();
         skip_if_output_exists(&mut item, &mode(OutputMode::ReplaceOriginal));
         assert_eq!(
             item.status,
@@ -1305,7 +1305,7 @@ mod tests {
 
         // A Redo may replace its own earlier output.
         let mut redo = Item::new(2, src);
-        redo.redo_of = Some(dir.join("Clip.hevc.mov"));
+        redo.redo_of = Some(dir.join("Clip.tamp.mov"));
         skip_if_output_exists(&mut redo, &mode(OutputMode::NextToOriginal));
         assert_eq!(redo.status, Status::Waiting);
         let _ = std::fs::remove_dir_all(&dir);
@@ -1321,7 +1321,7 @@ mod tests {
         item.status = Status::Done;
         item.ran_with = Some(ran.clone());
         item.outcome = Some(Outcome::Done {
-            output: dir.join("Clip.hevc.mov"),
+            output: dir.join("Clip.tamp.mov"),
             size: 1,
             saving_percent: 50.0,
             vmaf_low: 95.0,
