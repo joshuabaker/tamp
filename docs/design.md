@@ -21,7 +21,7 @@ Reference files, all in `docs/design/`:
 
 ## Window
 
-- Default size **480 × 600**, minimum size **420 × 420** (`minWidth`/`minHeight` in `tauri.conf.json`). Window corner radius 16px.
+- Default size **560 × 600**, minimum size **420 × 420** (`minWidth`/`minHeight` in `tauri.conf.json`). Window corner radius 16px.
 - Overlay title bar. Every empty area (title bar, footer gaps, the empty state) is a `data-tauri-drag-region`.
 - Light and dark mode follow the system. Light mode is `.w` and dark mode is `.w.dark` in `tokens.css`.
 - **Title bar:** 40px, centred "Tamp" in muted text. The native traffic lights are moved down and right (`trafficLightPosition` 16, 22) so they centre on the same line as the text, 20px from the top. In full screen the toolbar macOS would show is hidden, so the title stays visible.
