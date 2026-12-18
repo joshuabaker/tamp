@@ -211,6 +211,26 @@ pub fn saving_percent(original: u64, new: u64) -> f64 {
     (original as f64 - new as f64) / original as f64 * 100.0
 }
 
+/// The smallest saving worth encoding for. A video is skipped when its
+/// predicted saving is below either amount; 0 turns that check off.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MinSaving {
+    pub percent: f64,
+    pub bytes: u64,
+}
+
+impl MinSaving {
+    pub fn percent(percent: f64) -> Self {
+        MinSaving { percent, bytes: 0 }
+    }
+
+    /// Never skips small savings.
+    pub fn is_off(&self) -> bool {
+        self.percent <= 0.0 && self.bytes == 0
+    }
+}
+
 /// Whether the search can already tell the video isn't worth encoding, so
 /// it can stop early and skip it.
 ///
@@ -226,9 +246,9 @@ pub fn hopeless(
     duration: f64,
     audio_bytes: u64,
     original: u64,
-    min_saving: u8,
+    min_saving: MinSaving,
 ) -> Option<Estimate> {
-    if min_saving == 0 {
+    if min_saving.is_off() {
         return None;
     }
     let lowest_failing = attempts
@@ -236,12 +256,14 @@ pub fn hopeless(
         .filter(|a| a.score < target)
         .min_by(|a, b| a.crf.total_cmp(&b.crf))?;
     let best_possible = estimate(*lowest_failing, target, duration, audio_bytes, original);
-    should_skip(&best_possible, min_saving).then_some(best_possible)
+    should_skip(&best_possible, original, min_saving).then_some(best_possible)
 }
 
-/// True when the predicted saving is too small to be worth encoding.
-pub fn should_skip(estimate: &Estimate, min_saving: u8) -> bool {
-    estimate.saving_percent < min_saving as f64
+/// True when the predicted saving is too small to be worth encoding: below
+/// the minimum percentage, or below the minimum amount of space.
+pub fn should_skip(estimate: &Estimate, original: u64, min_saving: MinSaving) -> bool {
+    estimate.saving_percent < min_saving.percent
+        || original.saturating_sub(estimate.size) < min_saving.bytes
 }
 
 #[cfg(test)]
@@ -264,14 +286,15 @@ mod tests {
             sized(22.0, 94.0, 95.0), // lowest failing: 95 * 10 = 950 (5% saving)
             sized(28.0, 90.0, 40.0), // also fails, but a later choice can't be this small
         ];
-        let est = hopeless(&a, 95.0, 10.0, 0, 1000, 10).expect("can't save 10%");
+        let est =
+            hopeless(&a, 95.0, 10.0, 0, 1000, MinSaving::percent(10.0)).expect("can't save 10%");
         assert_eq!(est.crf, 22.0);
         assert!(est.saving_percent < 10.0);
         // A 4% minimum is met by that attempt, so the search goes on.
-        assert!(hopeless(&a, 95.0, 10.0, 0, 1000, 4).is_none());
+        assert!(hopeless(&a, 95.0, 10.0, 0, 1000, MinSaving::percent(4.0)).is_none());
         // Never when skipping small savings is off, or nothing has failed yet.
-        assert!(hopeless(&a, 95.0, 10.0, 0, 1000, 0).is_none());
-        assert!(hopeless(&a[..1], 95.0, 10.0, 0, 1000, 50).is_none());
+        assert!(hopeless(&a, 95.0, 10.0, 0, 1000, MinSaving::percent(0.0)).is_none());
+        assert!(hopeless(&a[..1], 95.0, 10.0, 0, 1000, MinSaving::percent(50.0)).is_none());
     }
 
     /// Runs the search the way the pipeline does, stopping early when
@@ -287,13 +310,26 @@ mod tests {
         while let Some(crf) = next_crf(&attempts, target) {
             let (score, bytes_per_second) = curve(crf);
             attempts.push(sized(crf, score, bytes_per_second));
-            if early && hopeless(&attempts, target, duration, 0, original, min_saving).is_some() {
+            if early
+                && hopeless(
+                    &attempts,
+                    target,
+                    duration,
+                    0,
+                    original,
+                    MinSaving::percent(min_saving as f64),
+                )
+                .is_some()
+            {
                 return (attempts.len(), true);
             }
         }
         let chosen = best(&attempts, target).unwrap();
         let est = estimate(chosen, target, duration, 0, original);
-        (attempts.len(), should_skip(&est, min_saving))
+        (
+            attempts.len(),
+            should_skip(&est, original, MinSaving::percent(min_saving as f64)),
+        )
     }
 
     #[test]
@@ -412,8 +448,18 @@ mod tests {
         let e = estimate(a, 95.0, 10.0, 0, 20_000_000);
         assert_eq!(e.size, 10_050_000);
         assert!((e.saving_percent - 49.75).abs() < 0.01);
-        assert!(!should_skip(&e, 10));
-        assert!(should_skip(&e, 50));
+        let pct = |p: f64| MinSaving::percent(p);
+        assert!(!should_skip(&e, 20_000_000, pct(10.0)));
+        assert!(should_skip(&e, 20_000_000, pct(50.0)));
+        assert!(!should_skip(&e, 20_000_000, pct(49.5)));
+        // 9.95 MB saved: under 10 MB, though well over 10%.
+        let mb = |mb: u64| MinSaving {
+            percent: 10.0,
+            bytes: mb * 1_000_000,
+        };
+        assert!(should_skip(&e, 20_000_000, mb(10)));
+        assert!(!should_skip(&e, 20_000_000, mb(9)));
+        assert!(MinSaving::default().is_off());
     }
 
     #[test]

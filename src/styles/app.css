@@ -431,8 +431,6 @@ button {
   outline: none;
   display: flex;
   flex-direction: column;
-  /* Status text follows the list's width (tokens.css). */
-  container-type: inline-size;
 }
 
 .row:hover,
@@ -493,35 +491,6 @@ button.c-ic {
 
 .row .c-name {
   align-self: stretch;
-}
-
-/* Text that morphs when it changes (TextMorph.tsx). Each character is its
-   own box so it can move; spaces keep their width. */
-.morph {
-  position: relative;
-  white-space: pre;
-}
-
-.morph-ch {
-  display: inline-block;
-  white-space: pre;
-}
-
-.morph-exit {
-  position: absolute;
-  top: 0;
-  pointer-events: none;
-}
-
-/* The whole text, for screen readers and tests; the characters are hidden
-   from them. */
-.morph-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 .settings {

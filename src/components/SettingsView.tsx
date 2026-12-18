@@ -6,6 +6,7 @@ import {
   qualityOptions,
   saveOptions,
   skipOptions,
+  speedOptions,
   subfolderOptions,
 } from "../format";
 import { WarningIcon } from "../icons";
@@ -116,16 +117,68 @@ export function SettingsView({
           </SettingRow>
         )}
         <SettingRow
+          label="Encoder speed"
+          help="Slower speeds make smaller files at the same quality, but take longer."
+        >
+          <Dropdown
+            label="Encoder speed"
+            value={settings.encoderSpeed}
+            options={speedOptions}
+            onChange={(encoderSpeed) => update({ encoderSpeed })}
+          />
+        </SettingRow>
+        <SettingRow
           label="Skip small savings"
           help="Leave a video alone if compressing it would save less than this."
         >
           <Dropdown
             label="Skip small savings"
-            value={settings.skipBelow}
+            value={settings.skipCustom ? "custom" : settings.skipBelow}
             options={skipOptions}
-            onChange={(skipBelow) => update({ skipBelow })}
+            onChange={(choice) =>
+              choice === "custom"
+                ? update({
+                    skipCustom: true,
+                    // Start from the percentage chosen before, if any.
+                    customSkipPercent:
+                      settings.skipBelow > 0 ? settings.skipBelow : 10,
+                  })
+                : update({ skipCustom: false, skipBelow: choice })
+            }
           />
         </SettingRow>
+        {settings.skipCustom && (
+          <>
+            <SettingRow
+              label="Percentage"
+              labelFor="skip-percent"
+              help="Skip when it would save less than this percentage. 0 turns this off."
+            >
+              <NumberInput
+                id="skip-percent"
+                value={settings.customSkipPercent}
+                min={0}
+                max={100}
+                decimals
+                onChange={(customSkipPercent) => update({ customSkipPercent })}
+              />
+            </SettingRow>
+            <SettingRow
+              label="Size in MB"
+              labelFor="skip-mb"
+              help="Skip when it would save less than this many megabytes. 0 turns this off."
+            >
+              <NumberInput
+                id="skip-mb"
+                value={settings.customSkipMb}
+                min={0}
+                max={1_000_000}
+                decimals
+                onChange={(customSkipMb) => update({ customSkipMb })}
+              />
+            </SettingRow>
+          </>
+        )}
         <SettingRow label="Save to" help="Where the new file goes.">
           <Dropdown
             label="Save to"

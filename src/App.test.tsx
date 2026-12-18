@@ -98,12 +98,7 @@ describe("queue", () => {
     expect(screen.getByText("clip1.tamp.mov")).toBeInTheDocument();
     expect(screen.queryByText("clip1.mov")).toBeNull();
     expect(
-      screen.getByText("1.18 GB saved", { selector: ".c-txt.short .morph-sr" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("1.18 GB saved (51%)", {
-        selector: ".c-txt.long .morph-sr",
-      }),
+      screen.getByText("1.18 GB saved (51%)", { selector: ".c-txt" }),
     ).toBeInTheDocument();
     // The long text is the row's tooltip.
     expect(screen.getByText("clip1.tamp.mov").closest(".row")).toHaveAttribute(
@@ -139,22 +134,14 @@ describe("queue", () => {
     expect(document.querySelector(".queued")).toBeNull();
   });
 
-  it("morphs the name into the new file's when a video finishes", async () => {
+  it("shows the new file's name when a video finishes", async () => {
     await renderApp(snapshot({ items: [item(1, { status: "compressing" })] }));
     await act(async () => {
       useStore
         .getState()
         .setSnapshot(snapshot({ seq: 99, items: [done(1, 1)] }));
     });
-    const name = document.querySelector(".name") as HTMLElement;
-    expect(name.querySelector(".morph-sr")).toHaveTextContent("clip1.tamp.mov");
-    // The characters that stay are kept; ".tamp" is added.
-    const shownText = Array.from(
-      name.querySelectorAll(".morph-ch:not(.morph-exit)"),
-    )
-      .map((el) => el.textContent)
-      .join("");
-    expect(shownText).toBe("clip1.tamp.mov");
+    expect(document.querySelector(".name")).toHaveTextContent("clip1.tamp.mov");
   });
 
   it("opens the row menu from the actions button", async () => {
@@ -416,10 +403,9 @@ describe("settings", () => {
     // Each option's description is the menu item's muted help text.
     expect(menu.options).toContainEqual({
       title: "Balanced",
-      subtitle:
-        "Small differences if compared side by side. Fine on a TV (VMAF 91).",
+      subtitle: "Small differences only if compared side by side (VMAF 91).",
     });
-    expect(menu.options[menu.selected].title).toBe("Visually lossless");
+    expect(menu.options[menu.selected].title).toBe("Balanced");
     expect(called("set_settings")).toHaveLength(0);
   });
 
@@ -430,6 +416,61 @@ describe("settings", () => {
     await act(async () => {});
     expect(called("set_settings")[0].args).toMatchObject({
       settings: { quality: "archival" },
+    });
+  });
+
+  it("offers every encoder speed in title case, Fast selected", async () => {
+    await renderSettings(snapshot());
+    fireEvent.click(screen.getByRole("button", { name: "Encoder speed" }));
+    await act(async () => {});
+    const menu = called("choose_option")[0].args as {
+      options: { title: string }[];
+      selected: number;
+    };
+    expect(menu.options.map((o) => o.title)).toEqual([
+      "Ultrafast",
+      "Superfast",
+      "Very Fast",
+      "Faster",
+      "Fast",
+      "Medium",
+      "Slow",
+      "Slower",
+      "Very Slow",
+      "Placebo",
+    ]);
+    expect(menu.options[menu.selected].title).toBe("Fast");
+  });
+
+  it("starts Custom skipping from the percentage chosen before", async () => {
+    chooseAnswer = 4;
+    await renderSettings(
+      snapshot({ settings: { ...snapshot().settings, skipBelow: 20 } }),
+    );
+    expect(screen.queryByLabelText("Percentage")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Skip small savings" }));
+    await act(async () => {});
+    expect(called("set_settings")[0].args).toMatchObject({
+      settings: { skipCustom: true, customSkipPercent: 20 },
+    });
+  });
+
+  it("takes fractions in the custom skip thresholds", async () => {
+    await renderSettings(
+      snapshot({
+        settings: { ...snapshot().settings, skipCustom: true },
+      }),
+    );
+    const size = screen.getByLabelText("Size in MB");
+    fireEvent.change(size, { target: { value: "0.01" } });
+    expect(called("set_settings").slice(-1)[0]?.args).toMatchObject({
+      settings: { customSkipMb: 0.01 },
+    });
+    const percent = screen.getByLabelText("Percentage");
+    fireEvent.change(percent, { target: { value: "150" } });
+    fireEvent.blur(percent);
+    expect(called("set_settings").slice(-1)[0]?.args).toMatchObject({
+      settings: { customSkipPercent: 100 },
     });
   });
 

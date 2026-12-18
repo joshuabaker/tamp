@@ -12,7 +12,7 @@ use serde_json::Value;
 use tamp_lib::error::Result;
 use tamp_lib::pipeline::{self, Context, Outcome, Reporter, SkipReason, Stage};
 use tamp_lib::probe::{self, Hdr, MediaInfo};
-use tamp_lib::search::Estimate;
+use tamp_lib::search::{Estimate, MinSaving};
 use tamp_lib::settings::{EncoderSpeed, OutputMode, Resolved};
 use tamp_lib::tools::{Job, Tools};
 use tamp_lib::{encode, tools};
@@ -126,7 +126,7 @@ impl Reporter for Log {
 fn settings(target: u8, min_saving: u8, output: OutputMode) -> Resolved {
     Resolved {
         target_quality: target,
-        min_saving,
+        min_saving: MinSaving::percent(min_saving as f64),
         output,
         output_pattern: tamp_lib::settings::DEFAULT_PATTERN.to_string(),
         encoder_speed: EncoderSpeed::Slow,
@@ -373,8 +373,8 @@ fn small_savings_are_skipped() {
         matches!(
             outcome,
             Outcome::Skipped {
-                reason: SkipReason::TooSmall { min_saving: 50, .. }
-            }
+                reason: SkipReason::TooSmall { min_saving, .. }
+            } if min_saving == MinSaving::percent(50.0)
         ),
         "got {outcome:?}"
     );

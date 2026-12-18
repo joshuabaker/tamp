@@ -7,7 +7,7 @@ use std::time::Instant;
 use crate::encode::{self, AudioPlan, EncodeSettings};
 use crate::error::{Error, Result};
 use crate::probe::{self, Hdr, MediaInfo};
-use crate::search::{self, Attempt, Estimate};
+use crate::search::{self, Attempt, Estimate, MinSaving};
 use crate::settings::{OutputMode, Resolved};
 use crate::tools::{Job, Tools, run_ffmpeg};
 
@@ -50,7 +50,12 @@ pub enum Outcome {
 )]
 pub enum SkipReason {
     /// The predicted saving was below the minimum.
-    TooSmall { saving_percent: f64, min_saving: u8 },
+    TooSmall {
+        saving_percent: f64,
+        /// Bytes the new file would have saved.
+        saved: u64,
+        min_saving: MinSaving,
+    },
     /// The encoded file wasn't smaller than the original, so it was deleted.
     NoSaving { size: u64, original: u64 },
     /// A file is already where the new one would go, so nothing was done.
@@ -209,6 +214,7 @@ fn run_inner(
             return Ok(Outcome::Skipped {
                 reason: SkipReason::TooSmall {
                     saving_percent: best_possible.saving_percent,
+                    saved: info.size.saturating_sub(best_possible.size),
                     min_saving: settings.min_saving,
                 },
             });
@@ -231,10 +237,11 @@ fn run_inner(
     if ctx.job.is_cancelled() {
         return Err(Error::Cancelled);
     }
-    if settings.min_saving > 0 && search::should_skip(&est, settings.min_saving) {
+    if !settings.min_saving.is_off() && search::should_skip(&est, info.size, settings.min_saving) {
         return Ok(Outcome::Skipped {
             reason: SkipReason::TooSmall {
                 saving_percent: est.saving_percent,
+                saved: info.size.saturating_sub(est.size),
                 min_saving: settings.min_saving,
             },
         });
@@ -266,7 +273,9 @@ fn run_inner(
         &ctx.tools.ffmpeg,
         &encode::vmaf_args(&info, partial, src, None, &log),
         "Verifying",
-        Some(info.duration),
+        // Scoring renumbers frames as seconds (`setpts=N`), so ffmpeg's
+        // progress time is a frame count: measure it against the frames.
+        Some(encode::vmaf_progress_total(&info)),
         &mut |p| rep.stage(Stage::Verifying, p),
     )?;
     let scores = search::parse_vmaf_log(&std::fs::read_to_string(&log)?)?;

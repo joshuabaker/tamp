@@ -1,6 +1,7 @@
 //! Settings. Each window has its own copy; the last one changed is saved
 //! and used for the next launch.
 
+use crate::search::MinSaving;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -36,20 +37,43 @@ pub enum FolderHandling {
     ThisFolderOnly,
 }
 
-/// The x265 preset. Not a user setting: Tamp always uses slow. Because the
-/// quality search hits the same VMAF target whatever the preset, slower
-/// presets don't make videos look better, only take longer; measured on a
-/// real iPhone clip, veryslow took about 6× as long as slow for files no
-/// smaller at the same VMAF (December 2026).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The x265 preset: how hard the encoder works. The quality search hits the
+/// same VMAF target whatever the preset, so faster presets don't look worse,
+/// they make bigger files; slower ones make smaller files and take longer.
+/// Past slow the files barely shrink: measured on a real iPhone clip,
+/// veryslow took about 6× as long as slow for files no smaller at the same
+/// VMAF (December 2026).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum EncoderSpeed {
+    Ultrafast,
+    Superfast,
+    #[serde(alias = "veryFast")]
+    Veryfast,
+    Faster,
+    #[default]
+    Fast,
+    Medium,
     Slow,
+    Slower,
+    #[serde(alias = "verySlow")]
+    Veryslow,
+    Placebo,
 }
 
 impl EncoderSpeed {
     pub fn preset(self) -> &'static str {
         match self {
+            EncoderSpeed::Ultrafast => "ultrafast",
+            EncoderSpeed::Superfast => "superfast",
+            EncoderSpeed::Veryfast => "veryfast",
+            EncoderSpeed::Faster => "faster",
+            EncoderSpeed::Fast => "fast",
+            EncoderSpeed::Medium => "medium",
             EncoderSpeed::Slow => "slow",
+            EncoderSpeed::Slower => "slower",
+            EncoderSpeed::Veryslow => "veryslow",
+            EncoderSpeed::Placebo => "placebo",
         }
     }
 }
@@ -68,6 +92,14 @@ pub struct Settings {
     /// Skip a video when the predicted saving is below this percentage.
     /// 0 never skips (a file that isn't smaller is still skipped).
     pub skip_below: u8,
+    /// Use the custom thresholds below instead of `skip_below`.
+    pub skip_custom: bool,
+    /// Custom: skip when the predicted saving is below this percentage.
+    pub custom_skip_percent: f64,
+    /// Custom: skip when the predicted saving is below this many megabytes
+    /// (1 MB = 1,000,000 bytes, as Finder counts).
+    pub custom_skip_mb: f64,
+    pub encoder_speed: EncoderSpeed,
     pub save_to: OutputMode,
     /// Where Custom saves: `{path}` (the original's folder), `{filename}` (its
     /// name without the extension) and `{ext}` (its extension).
@@ -84,9 +116,13 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            quality: Quality::VisuallyLossless,
+            quality: Quality::Balanced,
             custom_vmaf: 95,
             skip_below: 10,
+            skip_custom: false,
+            custom_skip_percent: 10.0,
+            custom_skip_mb: 0.0,
+            encoder_speed: EncoderSpeed::default(),
             save_to: OutputMode::NextToOriginal,
             output_pattern: DEFAULT_PATTERN.to_string(),
             subfolders: FolderHandling::Ask,
@@ -118,6 +154,16 @@ impl Settings {
         if !SKIP_CHOICES.contains(&self.skip_below) {
             self.skip_below = Settings::default().skip_below;
         }
+        self.custom_skip_percent = if self.custom_skip_percent.is_finite() {
+            self.custom_skip_percent.clamp(0.0, 100.0)
+        } else {
+            Settings::default().custom_skip_percent
+        };
+        self.custom_skip_mb = if self.custom_skip_mb.is_finite() {
+            self.custom_skip_mb.clamp(0.0, 1_000_000.0)
+        } else {
+            0.0
+        };
         self
     }
 
@@ -148,14 +194,26 @@ impl Settings {
         std::fs::write(path, text)
     }
 
+    /// The smallest saving worth encoding for.
+    pub fn min_saving(&self) -> MinSaving {
+        if self.skip_custom {
+            MinSaving {
+                percent: self.custom_skip_percent,
+                bytes: (self.custom_skip_mb * 1_000_000.0).round() as u64,
+            }
+        } else {
+            MinSaving::percent(self.skip_below as f64)
+        }
+    }
+
     /// What the pipeline needs, fixed when a video starts.
     pub fn resolve(&self) -> Resolved {
         Resolved {
             target_quality: self.target_vmaf(),
-            min_saving: self.skip_below,
+            min_saving: self.min_saving(),
             output: self.save_to,
             output_pattern: self.output_pattern.clone(),
-            encoder_speed: EncoderSpeed::Slow,
+            encoder_speed: self.encoder_speed,
         }
     }
 }
@@ -164,8 +222,7 @@ impl Settings {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Resolved {
     pub target_quality: u8,
-    /// 0 never skips small savings.
-    pub min_saving: u8,
+    pub min_saving: MinSaving,
     pub output: OutputMode,
     pub output_pattern: String,
     pub encoder_speed: EncoderSpeed,
@@ -178,9 +235,12 @@ mod tests {
     #[test]
     fn defaults_match_the_design() {
         let s = Settings::default();
-        assert_eq!(s.quality, Quality::VisuallyLossless);
-        assert_eq!(s.target_vmaf(), 95);
+        assert_eq!(s.quality, Quality::Balanced);
+        assert_eq!(s.target_vmaf(), 91);
         assert_eq!(s.skip_below, 10);
+        assert_eq!(s.min_saving(), MinSaving::percent(10.0));
+        assert_eq!(s.encoder_speed, EncoderSpeed::Fast);
+        assert_eq!(s.resolve().encoder_speed.preset(), "fast");
         assert_eq!(s.save_to, OutputMode::NextToOriginal);
         assert_eq!(s.subfolders, FolderHandling::Ask);
         assert!(s.keep_awake);
@@ -230,6 +290,33 @@ mod tests {
             serde_json::from_str(r#"{"quality": "balanced", "encoderSpeed": "slow"}"#).unwrap();
         assert_eq!(s.quality, Quality::Balanced);
         assert_eq!(s.skip_below, 10);
+        assert_eq!(s.encoder_speed, EncoderSpeed::Slow);
+        let s: Settings = serde_json::from_str(r#"{"encoderSpeed": "veryslow"}"#).unwrap();
+        assert_eq!(s.encoder_speed.preset(), "veryslow");
+    }
+
+    #[test]
+    fn custom_skip_uses_both_thresholds() {
+        let s = Settings {
+            skip_custom: true,
+            custom_skip_percent: 2.5,
+            custom_skip_mb: 0.01,
+            ..Settings::default()
+        };
+        assert_eq!(
+            s.min_saving(),
+            MinSaving {
+                percent: 2.5,
+                bytes: 10_000
+            }
+        );
+        let s = Settings {
+            custom_skip_percent: 250.0,
+            custom_skip_mb: -3.0,
+            ..s
+        }
+        .clamped();
+        assert_eq!((s.custom_skip_percent, s.custom_skip_mb), (100.0, 0.0));
     }
 
     #[test]
@@ -252,7 +339,8 @@ mod tests {
     #[test]
     fn resolves_for_the_pipeline() {
         let r = Settings::default().resolve();
-        assert_eq!(r.target_quality, 95);
-        assert_eq!(r.encoder_speed.preset(), "slow");
+        assert_eq!(r.target_quality, 91);
+        assert_eq!(r.encoder_speed.preset(), "fast");
+        assert_eq!(r.min_saving, MinSaving::percent(10.0));
     }
 }

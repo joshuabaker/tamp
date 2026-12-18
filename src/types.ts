@@ -10,12 +10,32 @@ export type Quality =
 export type OutputMode = "nextToOriginal" | "replaceOriginal" | "custom";
 export type FolderHandling = "ask" | "includeSubfolders" | "thisFolderOnly";
 
+/** x265 presets, fastest first. */
+export type EncoderSpeed =
+  | "ultrafast"
+  | "superfast"
+  | "veryfast"
+  | "faster"
+  | "fast"
+  | "medium"
+  | "slow"
+  | "slower"
+  | "veryslow"
+  | "placebo";
+
 export interface Settings {
   quality: Quality;
   /** VMAF target when quality is "custom", 70–99. */
   customVmaf: number;
   /** Skip when the predicted saving is below this percent. 0 never skips. */
   skipBelow: number;
+  /** Use the custom thresholds below instead of skipBelow. */
+  skipCustom: boolean;
+  /** Custom: skip when the predicted saving is below this percent. */
+  customSkipPercent: number;
+  /** Custom: skip when the predicted saving is below this many MB. */
+  customSkipMb: number;
+  encoderSpeed: EncoderSpeed;
   saveTo: OutputMode;
   /** Where Custom saves, using {path}, {filename} and {ext}. */
   outputPattern: string;
@@ -54,7 +74,13 @@ export interface Estimate {
 }
 
 export type SkipReason =
-  | { kind: "tooSmall"; savingPercent: number; minSaving: number }
+  | {
+      kind: "tooSmall";
+      savingPercent: number;
+      /** Bytes the new file would have saved. */
+      saved: number;
+      minSaving: { percent: number; bytes: number };
+    }
   | { kind: "noSaving"; size: number; original: number }
   | { kind: "outputExists"; path: string };
 

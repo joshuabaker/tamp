@@ -53,14 +53,14 @@ One row per video, in a table style (replaced the two-line rows with 40px thumbn
 - 36px tall, padding 0 8px 0 12px, 10px between parts. Hover and selection background `--sel`, edge to edge.
 - Left: thumbnail, then the file name.
   - **Thumbnail:** 24 × 18 (4:3), radius 3, the video frame with `object-fit: cover`. A 1px inside edge (a pseudo-element above the `<img>`): light mode fades from 8% to 12% black, dark mode from 10% to 4% white. No gloss, shadow or play overlay.
-  - **Name:** 13/16, weight 500, one line with an end ellipsis. **Never muted**, whatever the status.
+  - **Name:** 13/16, weight 500, one line. When it doesn't fit, it's shortened in the middle as in Finder, keeping the start and the end with the extension ("holiday…026.mov"). The status text gives way first; the name is only shortened once the row shows just the icon. **Never muted**, whatever the status.
 - Right: status text, then the status icon, then the actions button.
 - **When a video finishes**, the row shows the new file: `name.tamp.ext` (or wherever the Custom pattern saved it). The original stays reachable from the row menu.
-- **Text morphs** (in the spirit of torph.lochie.me, added 18 December 2026): when a name or status text changes, characters that stay slide to their new places, new ones rise 0.35em and fade in, and removed ones rise and fade out. 400ms, `cubic-bezier(0.19, 1, 0.22, 1)`. Characters are matched with a longest common subsequence, so "clip.mov" → "clip.tamp.mov" only adds ".tamp" and "9 min left" → "8 min left" only swaps the digit. With Reduce Motion on, text just changes. `src/components/TextMorph.tsx`.
+- Names and status text change in place, with no animation (a text morph was tried and removed on 18 December 2026).
 
-**Status** (icon always; text depends on the list's width)
+**Status** (icon always; text depends on the room each row has)
 - Icons are the status icons below, at 16px.
-- Text 12/16, `--soft`, tabular figures, 10px before the icon. A container query on the list's width picks it: under 520px icon only, 520–719px short text, 720px and up long text.
+- Text 12/16, `--soft`, tabular figures, 10px before the icon. Each row shows as much as fits after its own name: the long text if it fits between the end of the name (plus 12px) and the icon, otherwise the short text, otherwise none. So a short name shows the long text even in a narrow window, and a long name gives way to it. Rows are measured again as the window resizes or the text changes (`useStatusFit` in `QueueList.tsx`).
 - The long text is also the row's tooltip (the native `title`), at every width. There are no other row tooltips and no line under the name.
 
 | Status | Short | Long |
@@ -127,9 +127,12 @@ One row per video, in a table style (replaced the two-line rows with 40px thumbn
 
 | Setting | Help text | Control | Default | Options |
 |---|---|---|---|---|
-| Quality | How closely the new file matches the original. | dropdown | Visually lossless | Smallest (VMAF 85), Balanced (91), Visually lossless (95; default), Archival (98), Custom ("Set your own VMAF target.") |
+| Quality | How closely the new file matches the original. | dropdown | Balanced | Smallest (VMAF 85), Balanced (91; default), Visually lossless (95), Archival (98), Custom ("Set your own VMAF target.") |
 | Target VMAF (only shown when Quality is Custom) | Netflix's video quality score. [Read more](https://github.com/Netflix/vmaf) | number input | 95 | 70 to 99, step 1 |
-| Skip small savings | Leave a video alone if compressing it would save less than this. | dropdown | Less than 10% | Less than 5%, 10%, 20%, 30%, Never skip |
+| Encoder speed | Slower speeds make smaller files at the same quality, but take longer. | dropdown | Fast | x265's presets in title case, fastest first: Ultrafast, Superfast, Very Fast, Faster, Fast (default), Medium, Slow, Slower, Very Slow, Placebo. Each description says what it costs or saves, for example Slow: "Smaller files, about twice as long." |
+| Skip small savings | Leave a video alone if compressing it would save less than this. | dropdown | Less than 10% | Less than 5%, 10%, 20%, 30%, Custom ("Set your own percentage and size."), Never skip |
+| Percentage (only shown when Skip small savings is Custom) | Skip when it would save less than this percentage. 0 turns this off. | number input | the percentage chosen before Custom, or 10 | 0 to 100, fractions allowed |
+| Size in MB (only shown when Skip small savings is Custom) | Skip when it would save less than this many megabytes. 0 turns this off. | number input | 0 | 0 or more, fractions allowed (0.01 is 10 KB). A video is skipped if it misses either minimum. |
 | Save to | Where the new file goes. | dropdown | Next to the original | Next to the original ("Saved in the same folder, as filename.tamp.ext."), Replace the original ("The original moves to the Trash once the new file has been checked."), Custom ("Choose the folder and name with a path pattern.") |
 | Path (only shown when Save to is Custom) | {path} is the original's folder, {filename} its name without the extension and {ext} its extension. After other folders, {path} nests inside them. | text field, full width under the label | `{path}/{filename}.tamp.{ext}` | Any path; relative paths start from the original's folder; missing folders are created. At the start, {path} is the full folder; after other folders it drops its leading slash or drive letter, so `/Out/{path}/{filename}.{ext}` saves `/Videos/Clip.mov` as `/Out/Videos/Clip.mov` on every system. Empty goes back to the default. |
 | Subfolders | What happens to folders inside a folder you add. | dropdown | Ask each time | Ask each time ("Asks when a folder you add has folders inside it."), Always include ("Adds videos from every folder inside."), Top folder only ("Ignores the folders inside.") |
@@ -138,7 +141,7 @@ One row per video, in a table style (replaced the two-line rows with 40px thumbn
 | Notify when done | Sends a notification when every video is finished. When notifications for Tamp are denied, whatever the switch says: "Notifications for Tamp are turned off in System Settings. Turn on" (the link opens Tamp's page there). | toggle | on if macOS already allows notifications, otherwise off | Tamp reads the permission without asking. Switching it on when Tamp hasn't asked yet shows the native "Allow notifications" prompt; choosing Don't Allow turns it back off. When notifications are denied, the switch stays off and the help text links to System Settings. |
 | Check for updates | Looks for a new version when Tamp opens and once a day. | toggle | on | Also Tamp > Check for updates…. |
 
-Every dropdown option has a name and a short description, shown as the native menu item's muted help text; the selected option shows a tick. The Quality descriptions are in `mockup/Settings.dc.html`, each ending with its VMAF target in brackets, for example "Fine on a TV (VMAF 91)." Visually lossless, the default, ends "(VMAF 95; default)". There is no divider before Custom. 
+Every dropdown option has a name and a short description, shown as the native menu item's muted help text; the selected option shows a tick. The Quality descriptions are in `mockup/Settings.dc.html`, each ending with its VMAF target in brackets, for example "Looks the same as the original, in bigger files (VMAF 95)." There is no divider before Custom. 
 
 ### Update alert (native)
 Updates use the same native alert sheet. Tamp downloads a new version quietly first, then asks:
@@ -220,7 +223,7 @@ See `mockup/SettingsZoom.dc.html`.
 
 ## Motion
 
-Every transition and animation (hover fades, the drop zone's marching dashes, popovers, the folder prompt, the toggle knob) is turned off when the Mac has Reduce motion on. Text morphs in the queue change instantly.
+Every transition and animation (hover fades, the drop zone's marching dashes, popovers, the folder prompt, the toggle knob) is turned off when the Mac has Reduce motion on.
 
 ## Windows opening
 

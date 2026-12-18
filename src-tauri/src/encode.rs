@@ -347,6 +347,13 @@ pub fn vmaf_args(
     a
 }
 
+/// What a whole-video `vmaf_args` run's progress time counts up to. Its
+/// frames are renumbered so that frame N is at N seconds, so this is the
+/// number of frames (fps is the average, so variable frame rate fits too).
+pub fn vmaf_progress_total(info: &MediaInfo) -> f64 {
+    (info.duration * info.fps).max(1.0)
+}
+
 pub fn thumbnail_args(info: &MediaInfo, src: &Path, out: &Path) -> Vec<OsString> {
     let at = (info.duration * 0.1).min(5.0);
     let vf = if info.hdr.is_hdr() {

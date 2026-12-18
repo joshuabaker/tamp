@@ -1,9 +1,13 @@
 import type { Item, Settings, Snapshot } from "../types";
 
 export const settings: Settings = {
-  quality: "visuallyLossless",
+  quality: "balanced",
   customVmaf: 95,
   skipBelow: 10,
+  skipCustom: false,
+  customSkipPercent: 10,
+  customSkipMb: 0,
+  encoderSpeed: "fast",
   saveTo: "nextToOriginal",
   outputPattern: "{path}/{filename}.tamp.{ext}",
   subfolders: "ask",

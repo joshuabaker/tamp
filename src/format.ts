@@ -1,4 +1,11 @@
-import type { Item, OutputMode, Quality, Snapshot, Status } from "./types";
+import type {
+  EncoderSpeed,
+  Item,
+  OutputMode,
+  Quality,
+  Snapshot,
+  Status,
+} from "./types";
 
 export function formatBytes(bytes: number): string {
   if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(2)} GB`;
@@ -41,14 +48,12 @@ export const qualityOptions: Option<Quality>[] = [
   {
     value: "balanced",
     name: "Balanced",
-    description:
-      "Small differences if compared side by side. Fine on a TV (VMAF 91).",
+    description: "Small differences only if compared side by side (VMAF 91).",
   },
   {
     value: "visuallyLossless",
     name: "Visually lossless",
-    description:
-      "Looks the same as the original. Recommended (VMAF 95; default).",
+    description: "Looks the same as the original, in bigger files (VMAF 95).",
   },
   {
     value: "archival",
@@ -63,12 +68,58 @@ export const qualityOptions: Option<Quality>[] = [
   },
 ];
 
-export const skipOptions: Option<number>[] = [
+export const skipOptions: Option<number | "custom">[] = [
   { value: 5, name: "Less than 5%" },
   { value: 10, name: "Less than 10%" },
   { value: 20, name: "Less than 20%" },
   { value: 30, name: "Less than 30%" },
+  {
+    value: "custom",
+    name: "Custom",
+    description: "Set your own percentage and size.",
+  },
   { value: 0, name: "Never skip" },
+];
+
+export const speedOptions: Option<EncoderSpeed>[] = [
+  {
+    value: "ultrafast",
+    name: "Ultrafast",
+    description: "Fastest, with much bigger files.",
+  },
+  { value: "superfast", name: "Superfast", description: "Much bigger files." },
+  { value: "veryfast", name: "Very Fast", description: "Bigger files." },
+  { value: "faster", name: "Faster", description: "Somewhat bigger files." },
+  {
+    value: "fast",
+    name: "Fast",
+    description: "A good balance of time and size.",
+  },
+  {
+    value: "medium",
+    name: "Medium",
+    description: "Slightly smaller files, slower.",
+  },
+  {
+    value: "slow",
+    name: "Slow",
+    description: "Smaller files, about twice as long.",
+  },
+  {
+    value: "slower",
+    name: "Slower",
+    description: "Barely smaller files, much longer.",
+  },
+  {
+    value: "veryslow",
+    name: "Very Slow",
+    description: "Barely smaller files, many times longer.",
+  },
+  {
+    value: "placebo",
+    name: "Placebo",
+    description: "No real gain over Very Slow. Extremely slow.",
+  },
 ];
 
 export const DEFAULT_PATTERN = "{path}/{filename}.tamp.{ext}";
@@ -198,10 +249,13 @@ export function statusText(item: Item): { short: string; long: string } {
         item.outcome?.kind === "skipped" ? item.outcome.reason : null;
       let why: string | null = null;
       if (reason?.kind === "tooSmall") {
+        // Name whichever minimum it missed: the percentage or the size.
         why =
           Math.round(reason.savingPercent) <= 0
             ? "no smaller"
-            : `would only save ${formatPercent(reason.savingPercent)}`;
+            : reason.savingPercent < reason.minSaving.percent
+              ? `would only save ${formatPercent(reason.savingPercent)}`
+              : `would only save ${formatBytes(reason.saved)}`;
       } else if (reason?.kind === "noSaving") {
         why = "no smaller";
       } else if (reason?.kind === "outputExists") {
@@ -214,6 +268,44 @@ export function statusText(item: Item): { short: string; long: string } {
     case "cancelled":
       return same("Cancelled");
   }
+}
+
+/** Which status text a row shows, given the room between the end of its
+ * name and its status icon: the long text if it fits, else the short one,
+ * else none (the icon and the row's tooltip still say it). */
+export function fitStatus(
+  room: number,
+  longWidth: number,
+  shortWidth: number,
+): "long" | "short" | "none" {
+  if (longWidth <= room) return "long";
+  if (shortWidth <= room) return "short";
+  return "none";
+}
+
+/** `text` shortened in the middle to fit `room`, as Finder does:
+ * "A-much-long…export-2026.mp4". Keeps the start and the end (with the
+ * extension), the end getting the extra character. Unchanged if it fits. */
+export function middleEllipsis(
+  text: string,
+  room: number,
+  width: (text: string) => number,
+): string {
+  if (width(text) <= room) return text;
+  const chars = Array.from(text);
+  const cut = (keep: number) => {
+    const head = Math.floor(keep / 2);
+    return `${chars.slice(0, head).join("")}…${chars.slice(chars.length - (keep - head)).join("")}`;
+  };
+  // The most characters that fit, by binary search.
+  let lo = 0;
+  let hi = chars.length - 1;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (width(cut(mid)) <= room) lo = mid;
+    else hi = mid - 1;
+  }
+  return cut(lo);
 }
 
 /** The file a row shows: the new file once a video is done, otherwise the

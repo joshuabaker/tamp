@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   displayOrder,
+  fitStatus,
   footerStatus,
   formatBytes,
   formatDuration,
   mainAction,
+  middleEllipsis,
   shownName,
   statusText,
 } from "./format";
@@ -65,12 +67,32 @@ describe("row status text", () => {
   it("says why a video was skipped", () => {
     expect(
       statusText(
-        skipped({ kind: "tooSmall", savingPercent: 6.2, minSaving: 10 }),
+        skipped({
+          kind: "tooSmall",
+          savingPercent: 6.2,
+          saved: 6_200_000,
+          minSaving: { percent: 10, bytes: 0 },
+        }),
       ),
     ).toEqual({ short: "Skipped", long: "Skipped (would only save 6%)" });
     expect(
       statusText(
-        skipped({ kind: "tooSmall", savingPercent: 0.3, minSaving: 10 }),
+        skipped({
+          kind: "tooSmall",
+          savingPercent: 40,
+          saved: 4_000_000,
+          minSaving: { percent: 10, bytes: 20_000_000 },
+        }),
+      ).long,
+    ).toBe("Skipped (would only save 4 MB)");
+    expect(
+      statusText(
+        skipped({
+          kind: "tooSmall",
+          savingPercent: 0.3,
+          saved: 300_000,
+          minSaving: { percent: 10, bytes: 0 },
+        }),
       ).long,
     ).toBe("Skipped (no smaller)");
     expect(
@@ -172,5 +194,28 @@ describe("footer", () => {
       primary: false,
     });
     expect(mainAction({ ...running, paused: true }).action).toBe("resume");
+  });
+});
+
+describe("fitStatus", () => {
+  it("shows the most status text that fits", () => {
+    expect(fitStatus(200, 150, 60)).toBe("long");
+    expect(fitStatus(150, 150, 60)).toBe("long");
+    expect(fitStatus(100, 150, 60)).toBe("short");
+    expect(fitStatus(40, 150, 60)).toBe("none");
+    expect(fitStatus(-20, 150, 60)).toBe("none");
+  });
+});
+
+describe("middleEllipsis", () => {
+  const chars = (t: string) => Array.from(t).length;
+  it("keeps a name that fits", () => {
+    expect(middleEllipsis("clip.mov", 8, chars)).toBe("clip.mov");
+  });
+  it("cuts the middle, keeping the start and the extension", () => {
+    expect(middleEllipsis("holiday-in-cornwall-2026.mov", 15, chars)).toBe(
+      "holiday…026.mov",
+    );
+    expect(middleEllipsis("abcdef", 1, chars)).toBe("…");
   });
 });

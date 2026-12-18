@@ -78,17 +78,25 @@ export function NumberInput({
   value,
   min,
   max,
+  decimals = false,
   onChange,
 }: {
   id: string;
   value: number;
   min: number;
   max: number;
+  /** Accept fractions such as 0.01, not only whole numbers. */
+  decimals?: boolean;
   onChange: (value: number) => void;
 }) {
   const [text, setText] = useState(String(value));
   useEffect(() => setText(String(value)), [value]);
-  const clamp = (n: number) => Math.min(max, Math.max(min, Math.round(n)));
+  const whole = (n: number) => (decimals ? n : Math.round(n));
+  const clamp = (n: number) => Math.min(max, Math.max(min, whole(n)));
+  const valid = (n: number) =>
+    (decimals ? Number.isFinite(n) : Number.isInteger(n)) &&
+    n >= min &&
+    n <= max;
   const commit = () => {
     const n = Number(text);
     const next = Number.isFinite(n) && text.trim() !== "" ? clamp(n) : value;
@@ -101,15 +109,16 @@ export function NumberInput({
         id={id}
         className="num"
         type="number"
-        inputMode="numeric"
+        inputMode={decimals ? "decimal" : "numeric"}
         min={min}
         max={max}
-        step={1}
+        step={decimals ? "any" : 1}
         value={text}
         onChange={(e) => {
           setText(e.currentTarget.value);
-          const n = Number(e.currentTarget.value);
-          if (Number.isInteger(n) && n >= min && n <= max) onChange(n);
+          const text = e.currentTarget.value;
+          const n = Number(text);
+          if (text.trim() !== "" && valid(n)) onChange(n);
         }}
         onBlur={commit}
         onKeyDown={(e) => {
@@ -122,7 +131,7 @@ export function NumberInput({
           tabIndex={-1}
           aria-label="Increase"
           disabled={value >= max}
-          onClick={() => onChange(clamp(value + 1))}
+          onClick={() => onChange(clamp(Math.floor(value) + 1))}
         >
           <ChevronUp />
         </button>
@@ -131,7 +140,7 @@ export function NumberInput({
           tabIndex={-1}
           aria-label="Decrease"
           disabled={value <= min}
-          onClick={() => onChange(clamp(value - 1))}
+          onClick={() => onChange(clamp(Math.ceil(value) - 1))}
         >
           <ChevronDown />
         </button>
