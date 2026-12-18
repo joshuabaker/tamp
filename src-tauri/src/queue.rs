@@ -536,8 +536,12 @@ impl Queue {
         for id in ids {
             let path = {
                 let st = self.state.lock().unwrap();
+                // Still wanted when the video has already started: the run
+                // reads the format details itself, but no thumbnail.
                 match st.items.iter().find(|i| i.id == id) {
-                    Some(item) if item.info.is_none() => item.path.clone(),
+                    Some(item) if item.info.is_none() || item.thumbnail.is_none() => {
+                        item.path.clone()
+                    }
                     _ => continue,
                 }
             };
@@ -551,7 +555,9 @@ impl Queue {
                     let has_thumb = pipeline::thumbnail(tools, &info, &path, &thumb).is_ok();
                     self.with_item(id, |item| {
                         item.size = info.size.max(item.size);
-                        item.info = Some(info);
+                        if item.info.is_none() {
+                            item.info = Some(info);
+                        }
                         item.thumbnail = has_thumb.then_some(thumb);
                     });
                 }
@@ -724,7 +730,6 @@ impl Queue {
         self.start_if_automatic(app);
     }
 
-    /// The file to play or preview: the new one once it's done.
     /// The originals of these items that still exist, or the compressed
     /// files of those that are done, in list order.
     pub fn paths(&self, ids: &[u64], compressed: bool) -> Vec<PathBuf> {
@@ -741,6 +746,7 @@ impl Queue {
             .collect()
     }
 
+    /// The file to play or preview: the new one once it's done.
     pub fn playable_path(&self, id: u64) -> Option<PathBuf> {
         let st = self.state.lock().unwrap();
         let item = st.items.iter().find(|i| i.id == id)?;

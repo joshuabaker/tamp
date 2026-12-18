@@ -2,6 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import { useEffect, useLayoutEffect, useState } from "react";
+import { displayOrder } from "./format";
 import "./styles/tokens.css";
 import "./styles/app.css";
 import { api } from "./api";
@@ -66,7 +67,7 @@ function useQueueKeys(active: boolean) {
       const { snapshot, selected, cursor, select, extend } =
         useStore.getState();
       if (!snapshot || snapshot.items.length === 0) return;
-      const ids = snapshot.items.map((i) => i.id);
+      const ids = displayOrder(snapshot.items).map((i) => i.id);
       const at = cursor === null ? -1 : ids.indexOf(cursor);
       const move = (id: number) => (e.shiftKey ? extend(id) : select(id));
       switch (e.key) {

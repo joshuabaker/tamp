@@ -1,74 +1,11 @@
-import {
-  type KeyboardEvent,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useRef, useState } from "react";
+import { api } from "../api";
 import type { Option } from "../format";
-import { ChevronDown, ChevronUp, TickIcon } from "../icons";
-import { usePresence } from "../usePresence";
+import { ChevronDown, ChevronUp } from "../icons";
 
-interface Placement {
-  top: number;
-  left: number;
-  width: number;
-  maxHeight: number;
-  /** Opens upwards, so it grows from its bottom edge. */
-  above: boolean;
-}
-
-const MENU_WIDTH = 264;
-const EDGE = 8;
-const GAP = 8;
-
-/** Keeps a popover of `size` at least EDGE (8px) inside the window, so its
- * border never meets the window's edge. */
-export function clampToEdges(
-  start: number,
-  size: number,
-  limit: number,
-): number {
-  return Math.min(Math.max(EDGE, start), Math.max(EDGE, limit - EDGE - size));
-}
-
-/** Where the menu goes, in window coordinates: below the button if it fits,
- * otherwise on whichever side has more room, scrolling if it still doesn't
- * fit. Centred on the button and kept 8px inside the window. */
-export function placeMenu(
-  button: { top: number; bottom: number; left: number; right: number },
-  menuHeight: number,
-  viewport: { width: number; height: number },
-): Placement {
-  const width = Math.min(MENU_WIDTH, viewport.width - EDGE * 2);
-  const centre = (button.left + button.right) / 2;
-  const left = clampToEdges(centre - width / 2, width, viewport.width);
-  const below = viewport.height - EDGE - (button.bottom + GAP);
-  const above = button.top - GAP - EDGE;
-  if (menuHeight <= below || below >= above) {
-    return {
-      top: button.bottom + GAP,
-      left,
-      width,
-      maxHeight: below,
-      above: false,
-    };
-  }
-  const height = Math.min(menuHeight, above);
-  return {
-    top: button.top - GAP - height,
-    left,
-    width,
-    maxHeight: above,
-    above: true,
-  };
-}
-
-/** Custom dropdown: each option has a name (with "(default)" on the default
- * one), an optional description and a tick when selected. The menu floats over the
- * whole window, so nothing around the button can crop it. */
+/** Custom dropdown button whose menu is native: a macOS pop-up menu with
+ * the selected option over the button, each option's description as muted
+ * help text under its name, and a tick on the selected one. */
 export function Dropdown<T extends string | number>({
   label,
   value,
@@ -80,158 +17,56 @@ export function Dropdown<T extends string | number>({
   options: Option<T>[];
   onChange: (value: T) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [place, setPlace] = useState<Placement | null>(null);
-  const [highlight, setHighlight] = useState(0);
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
   const current = options.find((o) => o.value === value) ?? options[0];
 
-  const reposition = useCallback(() => {
+  const show = async () => {
     const button = buttonRef.current?.getBoundingClientRect();
-    const menu = menuRef.current;
-    if (!button || !menu) return;
-    // scrollHeight is the full content height even while capped; add the border.
-    const height = menu.scrollHeight + 2;
-    setPlace(
-      placeMenu(button, height, {
-        width: window.innerWidth,
-        height: window.innerHeight,
-      }),
-    );
-  }, []);
-
-  const presence = usePresence(open);
-
-  useLayoutEffect(() => {
-    // Keep the last placement while the menu animates out.
-    if (!open) return;
-    setHighlight(
-      Math.max(
-        0,
-        options.findIndex((o) => o.value === value),
-      ),
-    );
-    reposition();
-    menuRef.current?.focus({ preventScroll: true });
-    menuRef.current
-      ?.querySelector('[aria-selected="true"]')
-      ?.scrollIntoView({ block: "nearest" });
-    // Follow the button if the Settings panel scrolls or the window resizes.
-    window.addEventListener("resize", reposition);
-    window.addEventListener("scroll", reposition, true);
-    return () => {
-      window.removeEventListener("resize", reposition);
-      window.removeEventListener("scroll", reposition, true);
-    };
-  }, [open, options, value, reposition]);
-
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: PointerEvent) => {
-      const target = e.target as Node;
-      if (
-        !wrapRef.current?.contains(target) &&
-        !menuRef.current?.contains(target)
-      ) {
-        setOpen(false);
-      }
-    };
-    window.addEventListener("pointerdown", close);
-    return () => window.removeEventListener("pointerdown", close);
-  }, [open]);
-
-  const pick = (option: Option<T>) => {
-    onChange(option.value);
-    setOpen(false);
-    buttonRef.current?.focus();
-  };
-
-  const onMenuKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
+    if (!button || open) return;
+    setOpen(true);
+    try {
+      const index = await api.chooseOption({
+        options: options.map((o) => ({
+          title: o.name,
+          subtitle: o.description ?? null,
+        })),
+        selected: Math.max(
+          0,
+          options.findIndex((o) => o.value === value),
+        ),
+        x: button.left,
+        y: button.top,
+        width: button.width,
+      });
+      const chosen = index === null ? undefined : options[index];
+      if (chosen && chosen.value !== value) onChange(chosen.value);
+    } finally {
       setOpen(false);
       buttonRef.current?.focus();
-    } else if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setHighlight((h) => Math.min(options.length - 1, h + 1));
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setHighlight((h) => Math.max(0, h - 1));
-    } else if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      pick(options[highlight]);
     }
   };
 
-  // Inside the themed window root, so the colour tokens still apply.
-  const layer = wrapRef.current?.closest(".w") ?? document.body;
-
   return (
-    <div className="dropdown" ref={wrapRef}>
+    <div className="dropdown">
       <button
         ref={buttonRef}
         type="button"
         className="qbtn"
         aria-label={label}
-        aria-haspopup="listbox"
+        aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
+        onClick={show}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            show();
+          }
+        }}
       >
         <span className="qbtn-value">{current.name}</span>
         <ChevronDown />
       </button>
-      {presence.mounted &&
-        createPortal(
-          <div
-            ref={menuRef}
-            className={[
-              "qmenu floating",
-              place?.above && "above",
-              presence.closing && "closing",
-            ]
-              .filter(Boolean)
-              .join(" ")}
-            role="listbox"
-            aria-label={label}
-            tabIndex={-1}
-            onKeyDown={onMenuKey}
-            style={{
-              top: place?.top ?? 0,
-              left: place?.left ?? 0,
-              width: place?.width ?? MENU_WIDTH,
-              maxHeight: place?.maxHeight,
-              visibility: place ? "visible" : "hidden",
-            }}
-          >
-            {options.map((option, i) => (
-              <button
-                key={String(option.value)}
-                type="button"
-                role="option"
-                aria-selected={option.value === value}
-                className={i === highlight ? "qopt is-highlight" : "qopt"}
-                onPointerEnter={() => setHighlight(i)}
-                onClick={() => pick(option)}
-              >
-                <span className="qtick">
-                  {option.value === value && <TickIcon />}
-                </span>
-                <span className="qopt-text">
-                  <span className="qopt-head">
-                    <span className="qopt-name">{option.name}</span>
-                  </span>
-                  {option.description && (
-                    <span className="qopt-desc">{option.description}</span>
-                  )}
-                </span>
-              </button>
-            ))}
-          </div>,
-          layer,
-        )}
     </div>
   );
 }

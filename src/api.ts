@@ -26,6 +26,17 @@ export const api = {
   openSettings: () => invoke<void>("open_settings"),
   openNotificationSettings: () => invoke<void>("open_notification_settings"),
   openItem: (id: number) => invoke<void>("open_item", { id }),
+  openItems: (ids: number[], compressed: boolean) =>
+    invoke<void>("open_items", { ids, compressed }),
+  /** A native pop-up menu over a Settings dropdown (x, y: the button's
+   * top-left in the window). The chosen option's index, or null. */
+  chooseOption: (args: {
+    options: { title: string; subtitle: string | null }[];
+    selected: number;
+    x: number;
+    y: number;
+    width: number;
+  }) => invoke<number | null>("choose_option", args),
   revealItems: (ids: number[], compressed: boolean) =>
     invoke<void>("reveal_items", { ids, compressed }),
 };

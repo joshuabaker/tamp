@@ -1,6 +1,7 @@
+import { LogicalPosition } from "@tauri-apps/api/dpi";
 import { Menu, PredefinedMenuItem } from "@tauri-apps/api/menu";
 import { api } from "./api";
-import { canCleanUp } from "./format";
+import { canCleanUp, displayOrder } from "./format";
 import { useStore } from "./store";
 import type { Item } from "./types";
 
@@ -24,7 +25,9 @@ function cleanable(): boolean {
 export async function removeVideos(items: Item[]): Promise<void> {
   if (items.length === 0) return;
   const gone = new Set(items.map((i) => i.id));
-  const ids = useStore.getState().snapshot?.items.map((i) => i.id) ?? [];
+  const ids = displayOrder(useStore.getState().snapshot?.items ?? []).map(
+    (i) => i.id,
+  );
   const positions = [...gone].map((id) => ids.indexOf(id));
   const after = ids
     .slice(Math.max(...positions) + 1)
@@ -59,34 +62,64 @@ export function rowMenuEntries(items: Item[]): Entry[] {
   const originals = where(
     (i) => !(i.outcome?.kind === "done" && i.outcome.replacedOriginal),
   );
-  const entries: Entry[] = [
-    { id: "open", text: "Open", action: () => openVideos(items) },
-  ];
   const both = originals.length > 0 && compressed.length > 0;
-  if (originals.length > 0) {
-    entries.push({
-      id: "show-original",
-      text: both ? "Show Original in Finder" : "Show in Finder",
-      action: () =>
-        api.revealItems(
-          originals.map((i) => i.id),
-          false,
-        ),
-    });
+  const entries: Entry[] = [];
+  const openCompressed = () =>
+    api.openItems(
+      compressed.map((i) => i.id),
+      true,
+    );
+  const openOriginal = () =>
+    api.openItems(
+      originals.map((i) => i.id),
+      false,
+    );
+  const showCompressed = () =>
+    api.revealItems(
+      compressed.map((i) => i.id),
+      true,
+    );
+  const showOriginal = () =>
+    api.revealItems(
+      originals.map((i) => i.id),
+      false,
+    );
+  if (both) {
+    // Two files: a group for each, each item naming its file.
+    entries.push(
+      {
+        id: "open-compressed",
+        text: "Open Compressed",
+        action: openCompressed,
+      },
+      {
+        id: "show-compressed",
+        text: "Show Compressed in Finder",
+        action: showCompressed,
+      },
+      "separator",
+      { id: "open-original", text: "Open Original", action: openOriginal },
+      {
+        id: "show-original",
+        text: "Show Original in Finder",
+        action: showOriginal,
+      },
+    );
+  } else {
+    entries.push(
+      { id: "open", text: "Open", action: () => openVideos(items) },
+      compressed.length > 0
+        ? {
+            id: "show-compressed",
+            text: "Show in Finder",
+            action: showCompressed,
+          }
+        : { id: "show-original", text: "Show in Finder", action: showOriginal },
+    );
   }
-  if (compressed.length > 0) {
-    entries.push({
-      id: "show-compressed",
-      text: both ? "Show Compressed in Finder" : "Show in Finder",
-      action: () =>
-        api.revealItems(
-          compressed.map((i) => i.id),
-          true,
-        ),
-    });
-  }
+  const more: Entry[] = [];
   if (failed.length > 0) {
-    entries.push({
+    more.push({
       id: "retry",
       text: "Try Again",
       action: () => {
@@ -95,7 +128,7 @@ export function rowMenuEntries(items: Item[]): Entry[] {
     });
   }
   if (cancelled.length > 0) {
-    entries.push({
+    more.push({
       id: "requeue",
       text: "Add to queue",
       action: () => {
@@ -104,7 +137,7 @@ export function rowMenuEntries(items: Item[]): Entry[] {
     });
   }
   if (redoable.length > 0) {
-    entries.push({
+    more.push({
       id: "redo",
       text: "Redo",
       action: () => {
@@ -113,7 +146,7 @@ export function rowMenuEntries(items: Item[]): Entry[] {
     });
   }
   if (cancellable.length > 0) {
-    entries.push({
+    more.push({
       id: "cancel",
       text: "Cancel",
       action: () => {
@@ -121,6 +154,8 @@ export function rowMenuEntries(items: Item[]): Entry[] {
       },
     });
   }
+  if (both && more.length > 0) entries.push("separator");
+  entries.push(...more);
   entries.push("separator", {
     id: "remove",
     text: items.length > 1 ? `Remove ${items.length} videos` : "Remove",
@@ -159,7 +194,10 @@ export function listMenuEntries(): Entry[] {
   return entries;
 }
 
-async function popup(entries: Entry[]): Promise<void> {
+async function popup(
+  entries: Entry[],
+  at?: { x: number; y: number },
+): Promise<void> {
   if (entries.length === 0) return;
   const items = await Promise.all(
     entries.map((e) =>
@@ -169,12 +207,16 @@ async function popup(entries: Entry[]): Promise<void> {
     ),
   );
   const menu = await Menu.new({ items });
-  await menu.popup();
+  await menu.popup(at ? new LogicalPosition(at.x, at.y) : undefined);
 }
 
-/** The native right-click menu for one or more selected rows. */
-export function showRowMenu(items: Item[]): Promise<void> {
-  return popup(rowMenuEntries(items));
+/** The native menu for one or more selected rows: at the pointer for a
+ * right-click, or under a row's actions button (`at`, in window points). */
+export function showRowMenu(
+  items: Item[],
+  at?: { x: number; y: number },
+): Promise<void> {
+  return popup(rowMenuEntries(items), at);
 }
 
 /** The native right-click menu for the empty part of the list. */

@@ -173,12 +173,42 @@ mod app {
             .map_err(|e| e.to_string())
     }
 
+    /// Opens these videos in their default apps: the originals, or the
+    /// compressed files of those that are done.
+    #[tauri::command]
+    fn open_items(app: AppHandle, queue: Q, ids: Vec<u64>, compressed: bool) {
+        for path in queue.paths(&ids, compressed) {
+            let _ = app.opener().open_path(path.to_string_lossy(), None::<&str>);
+        }
+    }
+
     /// Shows these videos in Finder: the originals, or the compressed files
     /// of those that are done.
     #[tauri::command]
     fn reveal_items(app: AppHandle, queue: Q, ids: Vec<u64>, compressed: bool) {
         let paths = queue.paths(&ids, compressed);
         let _ = macos::on_main(&app, move |_| macos::reveal(&paths));
+    }
+
+    /// A Settings dropdown's menu, as a native pop-up menu over its button.
+    /// Returns the chosen option's index, or nothing when it's dismissed.
+    #[tauri::command]
+    async fn choose_option(
+        window: tauri::WebviewWindow,
+        options: Vec<macos::MenuOption>,
+        selected: Option<usize>,
+        x: f64,
+        y: f64,
+        width: f64,
+    ) -> Option<usize> {
+        let app = window.app_handle().clone();
+        macos::on_main(&app, move |mtm| {
+            let ptr = window.ns_window().ok()?;
+            // SAFETY: Tauri's NSWindow pointer, used on the main thread.
+            let ns_window: &objc2_app_kit::NSWindow = unsafe { &*(ptr as *const _) };
+            macos::pop_up_menu(mtm, ns_window, &options, selected, x, y, width)
+        })
+        .flatten()
     }
 
     fn choose_and_add(app: &AppHandle, queue: Arc<Queue>) {
@@ -451,7 +481,9 @@ mod app {
                 open_settings,
                 open_notification_settings,
                 open_item,
+                open_items,
                 reveal_items,
+                choose_option,
             ])
             .build(tauri::generate_context!())
             .expect("error while building tauri application");

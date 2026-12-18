@@ -33,8 +33,8 @@ tauri-plugin-drag = "2.2.0"
 objc2 = "0.6"
 block2 = "0.6"
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNUserNotificationCenter", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSURL", "NSArray", "NSError", "NSFileManager"] }
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "NSAlert", "NSApplication", "NSButton", "NSCell", "NSControl", "NSView", "NSResponder", "NSOpenPanel", "NSSavePanel", "NSPanel", "NSWindow", "NSWorkspace", "NSToolbar"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSURL", "NSArray", "NSError", "NSFileManager", "NSAttributedString", "NSDictionary", "NSGeometry", "NSObject"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "NSAlert", "NSApplication", "NSButton", "NSCell", "NSControl", "NSView", "NSResponder", "NSOpenPanel", "NSSavePanel", "NSPanel", "NSWindow", "NSWorkspace", "NSToolbar", "NSMenu", "NSMenuItem", "NSFont", "NSColor", "NSAttributedString"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

@@ -16,12 +16,12 @@ Reference files, all in `docs/design/`:
 - **Settings has its own window**, opened by ⌘, or the gear (changed 15 December 2026, after trying a full-window view, a modal and a sliding pane). There is only one Settings window.
 - **Settings apply app-wide.** There is one main window and no New Window (⌘N). Changes are saved and used on the next launch. While videos are compressing, Settings shows a notice that changes only apply to videos still waiting.
 - **"Include subfolders?" and update notices are native macOS alerts**, shown as sheets on the main window (changed 15 December 2026; the folder prompt was an in-window modal before). Tamp has no modals of its own.
-- **"Kept original" is now "Skipped".** There are two skip reasons: the saving was too small, or there was no saving. They share the label and differ only in the tooltip text.
+- **"Kept original" is now "Skipped".** There are two skip reasons: the saving was too small, or there was no saving. They share the short label and differ in the long status text.
 - The footer status shows only the total saved (for example "1.18 GB saved"), and only when there's a saving. Drop "5 of 7 done".
 
 ## Window
 
-- Default size **560 × 600**, minimum size **420 × 420** (`minWidth`/`minHeight` in `tauri.conf.json`). Window corner radius 16px.
+- Default size **560 × 420**, minimum size **420 × 420** (`minWidth` in `tauri.conf.json`; the height is set in `macos::use_toolbar_layout`, which also keeps the toolbar from growing the window). Window corner radius 16px.
 - Overlay title bar. Every empty area (title bar, footer gaps, the empty state) is a `data-tauri-drag-region`.
 - Light and dark mode follow the system. Light mode is `.w` and dark mode is `.w.dark` in `tokens.css`.
 - **Title bar:** 40px, centred "Tamp" in muted text. The native traffic lights are moved down and right (`trafficLightPosition` 16, 22) so they centre on the same line as the text, 20px from the top. In full screen the toolbar macOS would show is hidden, so the title stays visible.
@@ -47,48 +47,77 @@ That gives 40 even dashes, 10 per side. Start is hidden.
 The dashes use the controls' border top colour (`--b1`). On hover, or while files are dragged over the window, they step to the control hover colour (`--bh1`), the dashes march around the outline (one dash every 0.8s, pausing where they are when the pointer leaves), and the arrow goes from `--faint` to `--text`, all over 150ms.
 
 ### Queue
-A single list in natural order, starting at the very top with no gap under the title bar. Drag to reorder (no handles). Scrollbars, here and everywhere, follow the macOS "Show scroll bars" setting.
+One row per video, in a table style (replaced the two-line rows with 40px thumbnails on 18 December 2026). Reference boards, light and dark at 420, 560 and 760 wide: `mockup/QueueTable*.dc.html`. The list starts at the very top with no gap under the title bar. Scrollbars, here and everywhere, follow the macOS "Show scroll bars" setting.
 
-**Row:** padding 10px 12px with a 12px gap; the hover background runs edge to edge using `--sel`.
+**Rows**
+- 36px tall, padding 0 8px 0 12px, 10px between parts. Hover and selection background `--sel`, edge to edge.
+- Left: thumbnail, then the file name.
+  - **Thumbnail:** 24 × 18 (4:3), radius 3, the video frame with `object-fit: cover`. A 1px inside edge (a pseudo-element above the `<img>`): light mode fades from 8% to 12% black, dark mode from 10% to 4% white. No gloss, shadow or play overlay.
+  - **Name:** 13/16, weight 500, one line with an end ellipsis. **Never muted**, whatever the status.
+- Right: status text, then the status icon, then the actions button.
+- **When a video finishes**, the row shows the new file: `name.tamp.ext` (or wherever the Custom pattern saved it). The original stays reachable from the row menu.
+- **Text morphs** (in the spirit of torph.lochie.me, added 18 December 2026): when a name or status text changes, characters that stay slide to their new places, new ones rise 0.35em and fade in, and removed ones rise and fade out. 400ms, `cubic-bezier(0.19, 1, 0.22, 1)`. Characters are matched with a longest common subsequence, so "clip.mov" → "clip.tamp.mov" only adds ".tamp" and "9 min left" → "8 min left" only swaps the digit. With Reduce Motion on, text just changes. `src/components/TextMorph.tsx`.
 
-- **Thumbnail:** 40 × 40, radius 8, video frame with `object-fit: cover`, 1px shadow (`--bsh`). It has an edge overlay (pseudo-elements with `z-index: 1`, which must sit above the `<img>`):
-  - Light: a 1px border fading from 15% to 20% black, plus a 1px gloss 1px inside it, fading from 20% white to clear.
-  - Dark: one 1px inside edge fading from 15% to 5% white, and no gloss.
-- **Selecting** works as in Finder (added 16 December 2026): click selects one row; Shift-click selects the range from the last row clicked; ⌘-click adds or removes a row; ⌘A (Edit > Select All) selects every row; ↑/↓ move the selection and Shift-↑/↓ extend it. Selected rows use `--sel`. Dragging to reorder moves one waiting row. Dragging a done row drags its compressed file out of Tamp, as from Finder (to Finder, Messages, Mail, …); pressing a selected done row keeps the selection, so several can be dragged at once, and a click without a drag then selects just that row. Other rows can't be dragged out.
-- **Opening:** double-click a row (or select rows and press Return) to open the videos in their default app. There is no play icon on hover (removed 15 December 2026).
-- **Right-click a row:** a native menu with **Open**; **Show Original in Finder** and **Show Compressed in Finder** (each opens Finder with the file selected; a video that isn't done, or whose original was replaced, has just **Show in Finder**); **Try Again** (failed videos only); **Redo** (only for a done video whose settings have changed since it ran and whose original is still there: it runs again and the new file replaces the earlier one, which goes to the Trash); **Add to queue** (cancelled videos only); **Cancel** (waiting or compressing videos); then **Remove** (showing ⌫) and **Clean up**. Right-clicking a selected row when several are selected shows the same menu for all of them: each item appears if it suits any of them and acts on those it suits, and Remove reads **Remove N videos**. Right-clicking a row outside the selection selects only that row first. Delete (⌫ or ⌦) removes the selected videos the same way.
-- **Removing a video that's compressing** first asks, in a standard macOS alert sheet: "Stop compressing “name”?", "It’s still compressing. Removing it stops it and deletes the unfinished file.", with **Stop and Remove** and **Cancel**. Stop and Remove takes it (and the rest of the selection) out of the list at once; ffmpeg is stopped and the unfinished file deleted in the background, and the queue moves on. Cancel leaves everything as it was.
-- **Right-click the empty part of the list (or the empty window):** **Add videos…** (showing ⌘O), then **Clean up**. The + button's label is also "Add videos…", with "Add videos… ⌘O" as its tooltip, and the File menu item is "Add videos…" (⌘O).
-- **Clean up** (footer broom button, File > Clean up, ⌘⇧⌫ like emptying the Trash; ⌘K until 16 December 2026) clears every Done, Skipped, Failed and Cancelled video from the list. It only appears when there is one.
-- **Cancel** (waiting or compressing videos) marks the video Cancelled; a compressing one stops at once and the queue moves on. **Add to queue** (cancelled videos) puts it back at the bottom, as if just added.
-- **Title:** 14/20, weight 500, one line with an ellipsis. **Never mute a file name**, whatever the status.
-- **Line under the title:** 12/16, `--soft`. Title and line both use `text-box: trim-both cap alphabetic` with `padding-block: 5px; margin-block: -5px`, which keeps descenders and the ellipsis from clipping. They're 8px apart and centred against the thumbnail.
-- **Order:** the queue always runs the first waiting video from the top. Only waiting videos can be reordered, and only among other waiting ones; retried and redone videos keep their place.
-- **Status icon:** 18px, on the right. Its details popover appears straight away when hovering the icon, or after resting on any part of the row for 500ms. It opens centred above the pointer, or below it when there is no room above. Leaving the row, clicking, dragging or scrolling hides it.
+**Status** (icon always; text depends on the list's width)
+- Icons are the status icons below, at 16px.
+- Text 12/16, `--soft`, tabular figures, 10px before the icon. A container query on the list's width picks it: under 520px icon only, 520–719px short text, 720px and up long text.
+- The long text is also the row's tooltip (the native `title`), at every width. There are no other row tooltips and no line under the name.
 
-**Status icons and the line under the title:**
+| Status | Short | Long |
+|---|---|---|
+| Done | "1.18 GB saved" | "1.18 GB saved (51%)" |
+| Skipped, small saving | "Skipped" | "Skipped (would only save 6%)" |
+| Skipped, no saving | "Skipped" | "Skipped (no smaller)" |
+| Skipped, output exists | "Skipped" | "Skipped (already compressed)" |
+| Failed | "Failed" | "Failed (short reason)", e.g. "Failed (incomplete or damaged)" |
+| Compressing | "9 min left" | "62% · 9 min left" |
+| Checking quality | "Checking" | "Checking quality · test 2 of 6" |
+| Waiting | "Waiting" | "Waiting" |
+| Cancelled | "Cancelled" | "Cancelled" |
 
-| Status | Icon (18px SVG; full source in `mockup/Statuses.dc.html`) | Line under title | Tooltip |
-|---|---|---|---|
-| Waiting | dashed `--faint` ring: r7, 1.5px stroke, round caps, `stroke-dasharray 0.900 3.498` (10 even dashes) | Waiting | "Waiting" / "Should take about 48 minutes" |
-| Checking quality | `--prog` ring with a pie inside showing progress | "40 minutes left" | "Checking quality · test 2 of 6" / "Finding the smallest size that still looks the same" |
-| Encoding | same as above | "9 minutes left" | "Encoding 62%" / "About 9 minutes left" |
-| Done | solid `--ok` circle, tick | "1.18 GB saved" | "Done · 51% smaller" with an Original / New / Saved table |
-| Skipped | solid `--skip` circle, right arrow | Skipped | too small: "It would only save 6%, below your 10% minimum" (with no saving at all: "It wouldn't save any space, so it was left alone"); no saving: "The new file came out at 396 MB, no smaller than the 402 MB original, so the original was kept" |
-| Cancelled | solid `--skip` circle with a cut-out minus (filled minus-circle) | Cancelled | "Cancelled" / "Right-click and choose Add to queue to compress it." |
-| Failed | solid `--bad` circle, "!" | Failed | "Couldn't compress" / one plain sentence (no "Click to try again"; clicking the icon or right-click > Try Again retries). Never paths, codes or tool output: common problems have their own sentence (for example "This file isn't a complete video. It may still be copying, or it may be damaged."), anything else is "Something went wrong while compressing this video." |
+**Actions button**
+- On every row, always visible. 24 × 24, radius 6, no border, Phosphor dots-three (bold) at 16px in `--soft`; on hover, background `--fill` and colour `--text`.
+- Opens the row's native menu (below) at the button. Right-clicking a row opens the same menu at the pointer. Pressing the button on a row outside the selection selects only that row first.
 
-- **Third Skipped reason:** if `name.tamp.ext` is already next to the original (with Save to set to Next to the original), the video is marked Skipped as soon as it is added, and checked again before it starts. Tooltip: "“Clip.tamp.mov” is already next to it, so this video was left alone".
-- **Progress icon:** never less than 8% filled while compressing, so a video that has just started visibly has.
-- **Progress icon (shape):** an outline ring (r7, 1.5px), plus an inner circle (r 2.5625, stroke-width 5.125) whose `stroke-dasharray` is `progress × 16.101`, rotated −90°.
+**Row menu** (native): **Open** and **Show in Finder** (opens Finder with the file selected). A done video whose original is still there has two files, so these come twice, as **Open Compressed** and **Show Compressed in Finder**, a line, then **Open Original** and **Show Original in Finder**; any other video has just the one pair, for the new file once it's done; **Try Again** (failed videos only); **Redo** (only for a done video whose settings have changed since it ran and whose original is still there: it runs again and the new file replaces the earlier one, which goes to the Trash); **Add to queue** (cancelled videos only); **Cancel** (waiting or compressing videos); then **Remove** (showing ⌫) and **Clean up**. With several rows selected, the menu acts on all of them: each item appears if it suits any of them and acts on those it suits, and Remove reads **Remove N videos**. Delete (⌫ or ⌦) removes the selected videos the same way.
+
+**Order and grouping**
+- Top group, in this order: finished videos (done, skipped, failed, cancelled), then the one compressing (it's no longer queued).
+- Then a **Queued** divider, then the waiting videos, in the order they'll run.
+- **Divider:** 28px tall, padding 0 12px, "Queued" in 11/12, weight 500, `--soft`. A 1px dashed `--div` line runs the full width and breaks for the word, with 10px either side of it; the part before the word is the thumbnail column's 24px, so "Queued" lines up with the file names. Shown only when both groups have rows.
+- Arrow keys, Shift-ranges and Select All follow this order.
+
+**Selecting** works as in Finder (added 16 December 2026): click selects one row; Shift-click selects the range from the last row clicked; ⌘-click adds or removes a row; ⌘A (Edit > Select All) selects every row; ↑/↓ move the selection and Shift-↑/↓ extend it.
+
+**Dragging**
+- **Reorder:** waiting rows drag to reorder within the Queued group (grab cursor), one at a time.
+- **Drag out:** dragging a row's thumbnail drags the file itself out of Tamp, as from Finder (to Finder, Messages, Mail, …): the new file for a done video, the original for any other. Pressing a selected row's thumbnail keeps the selection, so several can be dragged at once; a click without a drag then selects just that row. Only the thumbnail starts a drag out.
+
+**Opening:** double-click a row (or select rows and press Return) to open the file it shows: the new file once done, otherwise the original.
+
+**Removing a video that's compressing** first asks, in a standard macOS alert sheet: "Stop compressing “name”?", "It’s still compressing. Removing it stops it and deletes the unfinished file.", with **Stop and Remove** and **Cancel**. Stop and Remove takes it (and the rest of the selection) out of the list at once; ffmpeg is stopped and the unfinished file deleted in the background, and the queue moves on. Cancel leaves everything as it was.
+
+**Right-click the empty part of the list (or the empty window):** **Add videos…** (showing ⌘O), then **Clean up**. The + button's label is also "Add videos…", with "Add videos… ⌘O" as its tooltip, and the File menu item is "Add videos…" (⌘O).
+
+**Clean up** (footer broom button, File > Clean up, ⌘⇧⌫ like emptying the Trash; ⌘K until 16 December 2026) clears every Done, Skipped, Failed and Cancelled video from the list. It only appears when there is one.
+
+**Cancel** (waiting or compressing videos) marks the video Cancelled; a compressing one stops at once and the queue moves on. **Add to queue** (cancelled videos) puts it back at the bottom of the Queued group, as if just added.
+
+**Skipped as soon as it's added:** if `name.tamp.ext` is already next to the original (with Save to set to Next to the original), the video is marked Skipped when it's added, and checked again before it starts.
+
+**Status icons** (16px in rows; full source in `mockup/Statuses.dc.html`):
+
+| Status | Icon |
+|---|---|
+| Waiting | dashed `--faint` ring: r7, 1.5px stroke, round caps, `stroke-dasharray 0.900 3.498` (10 even dashes) |
+| Checking quality, encoding | `--prog` ring with a pie inside showing progress |
+| Done | solid `--ok` circle, tick |
+| Skipped | solid `--skip` circle, right arrow |
+| Cancelled | solid `--skip` circle with a cut-out minus |
+| Failed | solid `--bad` circle, "!" (clicking it retries) |
+
+- **Progress icon:** never less than 8% filled while compressing, so a video that has just started visibly has. Shape: an outline ring (r7, 1.5px), plus an inner circle (r 2.5625, stroke-width 5.125) whose `stroke-dasharray` is `progress × 16.101`, rotated −90°.
 - **Symbols on solid icons** (tick, arrow, "!") use `--icg`: white in light mode, #0D0D0D in dark mode, where they read as cut through to the window.
-
-**Popovers** (dropdown menus and status tooltips) open centred on their control and always at least 8px inside the window, so their edges never meet the window border. They scale from 96% and fade in over 120ms, growing from the edge nearest their anchor, and play the same in reverse when they close.
-
-**Tooltips (status popovers):**
-- Background `--tip` (#1A1A1A light, #333333 dark), text `--tipt`, secondary labels `--tips`.
-- Radius 8, padding 10px 12px, 12/16 text, width 200px, no border, shadow `--popsh`.
-- Centred on the icon, 8px below it, and at least 8px inside the window. Known issue: below the first row this covers the icon two rows down. Flip it to open above the icon when there's room.
 
 ### Settings window
 - Its own window, opening 64 points down and right of the main window's top-left, 600 × 690 by default and at least 420 × 420, always resized to fit its settings exactly (again whenever they change, such as when the compressing notice appears or goes; never taller than the screen), with the same 40px title bar as the main window reading "Tamp Settings". No in-window heading or close button.
@@ -109,7 +138,7 @@ A single list in natural order, starting at the very top with no gap under the t
 | Notify when done | Sends a notification when every video is finished. When notifications for Tamp are denied, whatever the switch says: "Notifications for Tamp are turned off in System Settings. Turn on" (the link opens Tamp's page there). | toggle | on if macOS already allows notifications, otherwise off | Tamp reads the permission without asking. Switching it on when Tamp hasn't asked yet shows the native "Allow notifications" prompt; choosing Don't Allow turns it back off. When notifications are denied, the switch stays off and the help text links to System Settings. |
 | Check for updates | Looks for a new version when Tamp opens and once a day. | toggle | on | Also Tamp > Check for updates…. |
 
-Every dropdown option has a name (weight 500) and a short description line (12/16 `--soft`); the selected option shows a tick. The Quality descriptions are in `mockup/Settings.dc.html`, each ending with its VMAF target in brackets, for example "Fine on a TV (VMAF 91)." Visually lossless, the default, ends "(VMAF 95; default)". There is no divider before Custom. 
+Every dropdown option has a name and a short description, shown as the native menu item's muted help text; the selected option shows a tick. The Quality descriptions are in `mockup/Settings.dc.html`, each ending with its VMAF target in brackets, for example "Fine on a TV (VMAF 91)." Visually lossless, the default, ends "(VMAF 95; default)". There is no divider before Custom. 
 
 ### Update alert (native)
 Updates use the same native alert sheet. Tamp downloads a new version quietly first, then asks:
@@ -143,10 +172,7 @@ Specs are in `tokens.css`. Every control's states are shown on the Controls boar
   - icon buttons: 32 × 32, radius 8, 16px Phosphor regular icons (`gear`, `plus`)
 - **Dropdown:**
   - Closed: shows the current value and a 12px chevron. An open dropdown looks the same as a closed one.
-  - Menu:
-    - opens 8px below the button, radius 8, 4px padding, with the same fading border and `--popsh` shadow
-    - option highlight radius is 3px (8 − 1 border − 4 padding)
-    - hovered or selected option uses `--sel`
+  - Menu (native since 18 December 2026, like the row menus): a macOS pop-up menu with the selected option over the button, at least as wide as the button. Each option's description is its muted help text under the name (the menu item's subtitle on macOS 14.4 and later; a smaller, secondary-coloured second line before that), and the selected option has the system tick. `macos::pop_up_menu`.
 - **Number input:**
   - Full control width, number left-aligned, tabular figures. Hide the native spinner.
   - Custom stepper: up and down chevrons matching the dropdown chevron, 8px apart and vertically centred as a pair. Each takes half the height as its hit area.
@@ -190,12 +216,11 @@ See `mockup/SettingsZoom.dc.html`.
 ## Not done yet
 
 - Show the title-bar line only once the list has scrolled, and the footer line only while there's more below.
-- Flip the tooltip to open upwards so it doesn't cover the rows below.
 - Dark mode, text colour: decide between keeping #FFFFFF and switching to #F2F2F2.
 
 ## Motion
 
-Every transition and animation (hover fades, the drop zone's marching dashes, popovers, the folder prompt, the toggle knob) is turned off when the Mac has Reduce motion on.
+Every transition and animation (hover fades, the drop zone's marching dashes, popovers, the folder prompt, the toggle knob) is turned off when the Mac has Reduce motion on. Text morphs in the queue change instantly.
 
 ## Windows opening
 

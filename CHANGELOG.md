@@ -8,9 +8,11 @@ Each release's notes are taken from its section here. Versions follow
 
 - New files are named `name.tamp.ext` instead of `name.hevc.ext`. Folders added to Tamp still skip files Tamp 0.1.0 made.
 - The app icon has macOS 26's corner shape.
-- Right-click a video to show the original or the compressed file in Finder.
+- Right-click a finished video to open or show the compressed file or the original.
 - New files appear in an open Finder window straight away.
-- Drag finished videos out of Tamp to drag their compressed files, as from Finder.
+- The queue is a compact table: one row per video, finished ones on top, a Queued group below, status text that grows with the window, and an actions button on every row.
+- Settings dropdowns use native macOS menus, with each option's description under its name.
+- Finished videos show their new file, and names and status text morph as they change. Drag a thumbnail out of Tamp to drag the file, as from Finder.
 
 ## 0.1.0
 

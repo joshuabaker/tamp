@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  displayOrder,
   footerStatus,
   formatBytes,
   formatDuration,
   mainAction,
-  rowLine,
-  statusTip,
+  shownName,
+  statusText,
 } from "./format";
 import { done, item, snapshot } from "./test/fixtures";
+import type { SkipReason } from "./types";
 
 describe("formatting", () => {
   it("formats sizes", () => {
@@ -25,38 +27,14 @@ describe("formatting", () => {
   });
 });
 
-describe("row text", () => {
-  it("shows the line under each title", () => {
-    expect(rowLine(item(1))).toBe("Waiting");
-    expect(
-      rowLine(
-        item(1, { status: "compressing", stage: "encoding", etaSeconds: 540 }),
-      ),
-    ).toBe("9 minutes left");
-    expect(
-      rowLine(item(1, { status: "compressing", stage: "searchingQuality" })),
-    ).toBe("Checking quality");
-    expect(rowLine(done(1, 1_120_000_000))).toBe("1.18 GB saved");
-    expect(rowLine(item(1, { status: "skipped" }))).toBe("Skipped");
-    expect(rowLine(item(1, { status: "failed" }))).toBe("Failed");
-  });
+describe("row status text", () => {
+  const skipped = (reason: SkipReason) =>
+    item(1, { status: "skipped", outcome: { kind: "skipped", reason } });
 
-  it("builds the status tooltips", () => {
-    expect(statusTip(item(1, { etaSeconds: 48 * 60 }))).toEqual({
-      title: "Waiting",
-      body: "Should take about 48 minutes",
-    });
+  it("gives short and long text for each state", () => {
+    expect(statusText(item(1))).toEqual({ short: "Waiting", long: "Waiting" });
     expect(
-      statusTip(
-        item(1, {
-          status: "compressing",
-          stage: "searchingQuality",
-          attempt: [2, 6],
-        }),
-      ).title,
-    ).toBe("Checking quality · test 2 of 6");
-    expect(
-      statusTip(
+      statusText(
         item(1, {
           status: "compressing",
           stage: "encoding",
@@ -64,84 +42,87 @@ describe("row text", () => {
           etaSeconds: 540,
         }),
       ),
-    ).toEqual({ title: "Encoding 62%", body: "About 9 minutes left" });
-    expect(statusTip(done(1, 1_120_000_000))).toEqual({
-      title: "Done · 51% smaller",
-      table: [
-        ["Original", "2.30 GB"],
-        ["New", "1.12 GB"],
-        ["Saved", "1.18 GB"],
-      ],
+    ).toEqual({ short: "9 min left", long: "62% · 9 min left" });
+    expect(
+      statusText(
+        item(1, {
+          status: "compressing",
+          stage: "searchingQuality",
+          attempt: [2, 6],
+        }),
+      ),
+    ).toEqual({ short: "Checking", long: "Checking quality · test 2 of 6" });
+    expect(statusText(done(1, 1_120_000_000))).toEqual({
+      short: "1.18 GB saved",
+      long: "1.18 GB saved (51%)",
+    });
+    expect(statusText(item(1, { status: "cancelled" }))).toEqual({
+      short: "Cancelled",
+      long: "Cancelled",
     });
   });
 
-  it("explains both kinds of Skipped", () => {
-    const tooSmall = item(1, {
-      status: "skipped",
-      outcome: {
-        kind: "skipped",
-        reason: { kind: "tooSmall", savingPercent: 6.2, minSaving: 10 },
-      },
-    });
-    expect(statusTip(tooSmall).body).toBe(
-      "It would only save 6%, below your 10% minimum",
-    );
-    const noSaving = item(1, {
-      status: "skipped",
-      outcome: {
-        kind: "skipped",
-        reason: { kind: "noSaving", size: 396_000_000, original: 402_000_000 },
-      },
-    });
-    expect(statusTip(noSaving).body).toBe(
-      "The new file came out at 396 MB, no smaller than the 402 MB original, so the original was kept",
-    );
+  it("says why a video was skipped", () => {
+    expect(
+      statusText(
+        skipped({ kind: "tooSmall", savingPercent: 6.2, minSaving: 10 }),
+      ),
+    ).toEqual({ short: "Skipped", long: "Skipped (would only save 6%)" });
+    expect(
+      statusText(
+        skipped({ kind: "tooSmall", savingPercent: 0.3, minSaving: 10 }),
+      ).long,
+    ).toBe("Skipped (no smaller)");
+    expect(
+      statusText(
+        skipped({ kind: "noSaving", size: 396_000_000, original: 402_000_000 }),
+      ).long,
+    ).toBe("Skipped (no smaller)");
+    expect(
+      statusText(
+        skipped({ kind: "outputExists", path: "/Videos/clip1.tamp.mov" }),
+      ).long,
+    ).toBe("Skipped (already compressed)");
   });
 
-  it("explains a skip because the output is already there", () => {
-    const exists = item(1, {
-      status: "skipped",
-      outcome: {
-        kind: "skipped",
-        reason: { kind: "outputExists", path: "/Videos/clip1.tamp.mov" },
-      },
-    });
-    expect(statusTip(exists).body).toBe(
-      "“clip1.tamp.mov” is already next to it, so this video was left alone",
+  it("says briefly why a video failed", () => {
+    const failed = (error: string | null) =>
+      statusText(item(1, { status: "failed", error }));
+    expect(
+      failed(
+        "This file isn't a complete video. It may still be copying, or it may be damaged.",
+      ),
+    ).toEqual({ short: "Failed", long: "Failed (incomplete or damaged)" });
+    expect(failed("There isn't enough space on the disk.").long).toBe(
+      "Failed (disk full)",
     );
+    expect(
+      failed("Something went wrong while compressing this video.").long,
+    ).toBe("Failed (couldn’t compress)");
   });
 
-  it("words a zero saving plainly", () => {
-    const none = item(1, {
-      status: "skipped",
-      outcome: {
-        kind: "skipped",
-        reason: { kind: "tooSmall", savingPercent: 0.3, minSaving: 10 },
-      },
-    });
-    expect(statusTip(none).body).toBe(
-      "It wouldn’t save any space, so it was left alone",
-    );
+  it("words a tiny saving plainly", () => {
     const tiny = done(1, 1);
     if (tiny.outcome?.kind === "done") tiny.outcome.savingPercent = 0.4;
-    expect(statusTip(tiny).title).toBe("Done · less than 1% smaller");
+    expect(statusText(tiny).long).toMatch(/\(less than 1%\)$/);
+  });
+});
+
+describe("the list's order", () => {
+  it("shows finished videos, then the one compressing, then the queue", () => {
+    const list = [
+      item(1),
+      item(2, { status: "compressing" }),
+      done(3, 1),
+      item(4, { status: "failed" }),
+      item(5),
+    ];
+    expect(displayOrder(list).map((i) => i.id)).toEqual([3, 4, 2, 1, 5]);
   });
 
-  it("explains cancelled videos", () => {
-    const cancelled = item(1, { status: "cancelled" });
-    expect(rowLine(cancelled)).toBe("Cancelled");
-    expect(statusTip(cancelled).title).toBe("Cancelled");
-  });
-
-  it("asks to retry failures", () => {
-    const failed = item(1, {
-      status: "failed",
-      error: "The video stream couldn’t be read.",
-    });
-    expect(statusTip(failed)).toEqual({
-      title: "Couldn’t compress",
-      body: "The video stream couldn’t be read.",
-    });
+  it("shows the new file's name once a video is done", () => {
+    expect(shownName(done(1, 1))).toBe("clip1.tamp.mov");
+    expect(shownName(item(1))).toBe("clip1.mov");
   });
 });
 

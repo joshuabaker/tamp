@@ -69,25 +69,37 @@ describe("row menu", () => {
     expect(remove).not.toMatchObject({ enabled: false });
   });
 
-  it("shows the original and the compressed file in Finder", () => {
+  it("groups the compressed file and the original, naming each", () => {
     const entries = rowMenuEntries([done(1, 1)]);
-    const text = (id: string) =>
-      entries.find((e) => e !== "separator" && e.id === id);
-    expect(text("show-original")).toMatchObject({
-      text: "Show Original in Finder",
-    });
-    expect(text("show-compressed")).toMatchObject({
-      text: "Show Compressed in Finder",
-    });
+    expect(ids(entries).slice(0, 6)).toEqual([
+      "open-compressed",
+      "show-compressed",
+      "-",
+      "open-original",
+      "show-original",
+      "-",
+    ]);
+    const text = (i: number) => {
+      const e = entries[i];
+      return e === "separator" ? "-" : e.text;
+    };
+    expect([0, 1, 3, 4].map(text)).toEqual([
+      "Open Compressed",
+      "Show Compressed in Finder",
+      "Open Original",
+      "Show Original in Finder",
+    ]);
   });
 
-  it("offers one Show in Finder once the original was replaced", () => {
+  it("offers one Open and Show in Finder once the original was replaced", () => {
     const replaced = done(1, 1);
     if (replaced.outcome?.kind === "done") {
       replaced.outcome.replacedOriginal = true;
     }
     const entries = rowMenuEntries([replaced]);
     expect(ids(entries)).not.toContain("show-original");
+    expect(ids(entries)).not.toContain("open-original");
+    expect(ids(entries)[0]).toBe("open");
     expect(
       entries.find((e) => e !== "separator" && e.id === "show-compressed"),
     ).toMatchObject({ text: "Show in Finder" });

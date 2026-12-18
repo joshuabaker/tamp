@@ -3,17 +3,25 @@
 //! toolbar layout that places the traffic lights, alert sheets, and Select
 //! All for text fields.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 use objc2::rc::Retained;
-use objc2::{MainThreadMarker, MainThreadOnly};
+use objc2::runtime::{AnyObject, NSObject};
+use objc2::{
+    AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel,
+};
 use objc2_app_kit::{
-    NSAlert, NSAlertFirstButtonReturn, NSApplication, NSControlStateValueOn, NSModalResponse,
+    NSAlert, NSAlertFirstButtonReturn, NSApplication, NSColor, NSControlStateValueOn, NSFont,
+    NSFontAttributeName, NSForegroundColorAttributeName, NSMenu, NSMenuItem, NSModalResponse,
     NSModalResponseOK, NSOpenPanel, NSTitlebarSeparatorStyle, NSToolbar, NSWindow,
     NSWindowToolbarStyle, NSWorkspace,
 };
-use objc2_foundation::{NSArray, NSFileManager, NSString, NSURL};
+use objc2_foundation::{
+    NSArray, NSAttributedString, NSDictionary, NSFileManager, NSMutableAttributedString, NSPoint,
+    NSSize, NSString, NSURL,
+};
 use tauri::{AppHandle, Runtime};
 
 use crate::error::{Error, Result};
@@ -121,11 +129,26 @@ pub fn use_toolbar_layout<R: Runtime>(window: &tauri::WebviewWindow<R>) {
     // SAFETY: Tauri returns the window's live NSWindow, used here on the
     // main thread while the window exists.
     let ns_window: &NSWindow = unsafe { &*(ptr as *const NSWindow) };
+    // Adding a toolbar makes AppKit grow the window to keep its content
+    // height; the page already runs under the title bar, so keep the size
+    // set in tauri.conf.json for the whole window. The minimum is set here
+    // too (tauri.conf.json only has minWidth): AppKit keeps a window with a
+    // toolbar 8pt taller than its minSize, so 412 gives a 420 minimum.
+    let frame = ns_window.frame();
     let toolbar = NSToolbar::initWithIdentifier(NSToolbar::alloc(mtm), &NSString::from_str("tamp"));
     ns_window.setToolbar(Some(&toolbar));
     ns_window.setToolbarStyle(NSWindowToolbarStyle::UnifiedCompact);
     ns_window.setTitlebarSeparatorStyle(NSTitlebarSeparatorStyle::None);
+    ns_window.setContentMinSize(NSSize::new(0.0, 0.0));
+    ns_window.setMinSize(NSSize::new(MIN_WINDOW, MIN_WINDOW - TOOLBAR_SLACK));
+    ns_window.setFrame_display(frame, true);
 }
+
+/// The smallest a window can be, both ways.
+const MIN_WINDOW: f64 = 420.0;
+/// How much taller than its minSize AppKit keeps a window with a toolbar
+/// (measured on macOS 26).
+const TOOLBAR_SLACK: f64 = 8.0;
 
 /// In full screen macOS keeps a window's toolbar showing across the top,
 /// covering the title Tamp draws there. Hide the toolbar in full screen and
@@ -198,4 +221,120 @@ pub fn alert<R: Runtime>(
         });
         alert.beginSheetModalForWindow_completionHandler(ns_window, Some(&handler));
     });
+}
+
+define_class!(
+    /// Remembers which item of a pop-up menu was chosen (its tag).
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "TampMenuChoice"]
+    #[ivars = Cell<isize>]
+    struct MenuChoice;
+
+    impl MenuChoice {
+        #[unsafe(method(choose:))]
+        fn choose(&self, sender: &NSMenuItem) {
+            self.ivars().set(sender.tag());
+        }
+    }
+);
+
+impl MenuChoice {
+    fn new(mtm: MainThreadMarker) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(Cell::new(-1));
+        unsafe { msg_send![super(this), init] }
+    }
+}
+
+/// One choice in a pop-up menu: a title and muted help text under it.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct MenuOption {
+    pub title: String,
+    pub subtitle: Option<String>,
+}
+
+/// The title with its help text as a second, smaller, muted line, for macOS
+/// before 14.4, whose menu items have no subtitle.
+fn two_line_title(title: &str, subtitle: &str) -> Retained<NSAttributedString> {
+    let text = NSMutableAttributedString::new();
+    let line = |s: &str, font: Retained<NSFont>, color: Retained<NSColor>| {
+        let keys: [&objc2_foundation::NSAttributedStringKey; 2] =
+            unsafe { [NSFontAttributeName, NSForegroundColorAttributeName] };
+        let values: [&AnyObject; 2] = [&font, &color];
+        let attrs = NSDictionary::from_slices(&keys, &values);
+        unsafe {
+            NSAttributedString::initWithString_attributes(
+                NSAttributedString::alloc(),
+                &NSString::from_str(s),
+                Some(&attrs),
+            )
+        }
+    };
+    text.appendAttributedString(&line(
+        title,
+        NSFont::menuFontOfSize(0.0),
+        NSColor::labelColor(),
+    ));
+    text.appendAttributedString(&line(
+        &format!("\n{subtitle}"),
+        NSFont::menuFontOfSize(11.0),
+        NSColor::secondaryLabelColor(),
+    ));
+    Retained::into_super(text)
+}
+
+/// Shows a native pop-up menu of `options` over a dropdown button, like a
+/// macOS pop-up button: the selected option sits over the button, at `x`, `y`
+/// (the button's top-left, in the window's points from its top-left), and the
+/// menu is at least `width` wide. Returns the chosen option's index. Must
+/// run on the main thread; blocks until the menu closes.
+pub fn pop_up_menu(
+    mtm: MainThreadMarker,
+    ns_window: &NSWindow,
+    options: &[MenuOption],
+    selected: Option<usize>,
+    x: f64,
+    y: f64,
+    width: f64,
+) -> Option<usize> {
+    let menu = NSMenu::new(mtm);
+    menu.setAutoenablesItems(false);
+    menu.setMinimumWidth(width);
+    let choice = MenuChoice::new(mtm);
+    let has_subtitles = unsafe {
+        let item = NSMenuItem::new(mtm);
+        msg_send![&item, respondsToSelector: sel!(setSubtitle:)]
+    };
+    let mut positioning = None;
+    for (i, option) in options.iter().enumerate() {
+        let item = unsafe {
+            NSMenuItem::initWithTitle_action_keyEquivalent(
+                NSMenuItem::alloc(mtm),
+                &NSString::from_str(&option.title),
+                Some(sel!(choose:)),
+                &NSString::new(),
+            )
+        };
+        unsafe { item.setTarget(Some(&choice)) };
+        item.setTag(i as isize);
+        if let Some(sub) = option.subtitle.as_deref().filter(|s| !s.is_empty()) {
+            if has_subtitles {
+                item.setSubtitle(Some(&NSString::from_str(sub)));
+            } else {
+                item.setAttributedTitle(Some(&two_line_title(&option.title, sub)));
+            }
+        }
+        if selected == Some(i) {
+            item.setState(NSControlStateValueOn);
+            positioning = Some(item.clone());
+        }
+        menu.addItem(&item);
+    }
+    let view = ns_window.contentView()?;
+    let height = view.frame().size.height;
+    // The content view's origin is at the bottom; the page's is at the top.
+    let at =
+        ns_window.convertPointToScreen(view.convertPoint_toView(NSPoint::new(x, height - y), None));
+    menu.popUpMenuPositioningItem_atLocation_inView(positioning.as_deref(), at, None);
+    usize::try_from(choice.ivars().get()).ok()
 }

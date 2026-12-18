@@ -139,6 +139,15 @@ const PIE = 16.101;
 const MIN_PIE = 0.08;
 
 /** Decorative: the wrapper carries the label and tooltip. */
+/** Phosphor dots-three (bold), for a row's actions button. */
+export function DotsThreeIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 256 256" fill="currentColor">
+      <path d="M144,128a16,16,0,1,1-16-16A16,16,0,0,1,144,128ZM60,112a16,16,0,1,0,16,16A16,16,0,0,0,60,112Zm136,0a16,16,0,1,0,16,16A16,16,0,0,0,196,112Z" />
+    </svg>
+  );
+}
+
 export function StatusIcon({ item }: { item: Item }) {
   const common = {
     width: 18,

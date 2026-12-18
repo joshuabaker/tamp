@@ -3,16 +3,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const startDrag = vi.fn(() => Promise.resolve());
 vi.mock("@crabnebula/tauri-plugin-drag", () => ({ startDrag }));
 
-const { compressedFiles, dragOut } = await import("./dragOut");
+const { shownFiles, dragOut } = await import("./dragOut");
 const { done, item } = await import("./test/fixtures");
 
 beforeEach(() => startDrag.mockClear());
 
 describe("dragging videos out", () => {
-  it("takes only the compressed files of finished videos", () => {
+  it("takes the new file for done videos and the original otherwise", () => {
     expect(
-      compressedFiles([done(1, 1), item(2), item(3, { status: "failed" })]),
-    ).toEqual(["/Videos/clip1.tamp.mov"]);
+      shownFiles([done(1, 1), item(2), item(3, { status: "failed" })]),
+    ).toEqual([
+      "/Videos/clip1.tamp.mov",
+      "/Videos/clip2.mov",
+      "/Videos/clip3.mov",
+    ]);
   });
 
   it("drags the files with the row's thumbnail", () => {
@@ -24,8 +28,8 @@ describe("dragging videos out", () => {
     });
   });
 
-  it("does nothing when none of them are finished", () => {
-    dragOut([item(1)], item(1));
+  it("does nothing with no videos", () => {
+    dragOut([], item(1));
     expect(startDrag).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 import { api } from "./api";
+import { displayOrder } from "./format";
 import type { Item, Snapshot } from "./types";
 
 interface AppState {
@@ -21,8 +22,9 @@ interface AppState {
   setSnapshot: (snapshot: Snapshot) => void;
 }
 
+/** Every row's id, in the order the list shows them. */
 function listIds(snapshot: Snapshot | null): number[] {
-  return snapshot?.items.map((i) => i.id) ?? [];
+  return displayOrder(snapshot?.items ?? []).map((i) => i.id);
 }
 
 /** Puts ids in list order, dropping any that aren't in the list. */
@@ -87,7 +89,7 @@ export const useStore = create<AppState>((set, get) => ({
 export function selectedItems(): Item[] {
   const { snapshot, selected } = useStore.getState();
   const ids = new Set(selected);
-  return snapshot?.items.filter((i) => ids.has(i.id)) ?? [];
+  return displayOrder(snapshot?.items ?? []).filter((i) => ids.has(i.id));
 }
 
 /** Loads the app's state and keeps it in sync with the Rust queue. The main

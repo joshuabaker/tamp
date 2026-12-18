@@ -1,81 +1,38 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { dragOut } from "../dragOut";
-import { rowLine, statusTip, type Tip } from "../format";
-import { StatusIcon } from "../icons";
+import { displayOrder, shownName, statusText } from "../format";
+import { DotsThreeIcon, StatusIcon } from "../icons";
 import { showListMenu, showRowMenu } from "../rowMenu";
 import { selectedItems, useStore } from "../store";
 import type { Item } from "../types";
-import { usePresence } from "../usePresence";
-import { clampToEdges } from "./Controls";
+import { TextMorph } from "./TextMorph";
 
-/** How long the pointer rests on a row before its details show. */
-export const ROW_HOVER_MS = 500;
-
-/** Status popover: centred on the pointer, above it when there's room and
- * below it otherwise. */
-function StatusTip({
-  tip,
-  anchor,
-  closing,
+/** The thumbnail and the name of the file the row shows. When a video
+ * finishes, the name morphs into the new file's. */
+function NameCell({
+  name,
+  thumbnail,
+  onThumbPointerDown,
 }: {
-  tip: Tip;
-  anchor: DOMRect;
-  closing: boolean;
+  name: string;
+  thumbnail: string | null;
+  onThumbPointerDown: (e: React.PointerEvent) => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{
-    top: number;
-    left: number;
-    above: boolean;
-  } | null>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const height = el.offsetHeight;
-    const width = el.offsetWidth;
-    const titleBar = 40;
-    const above = anchor.top - 8 - height;
-    const fitsAbove = above >= titleBar + 4;
-    // Anchored to the pointer (a zero-size rect), leave room for the cursor
-    // when opening below it.
-    const below = anchor.bottom + (anchor.height === 0 ? 20 : 8);
-    const top = fitsAbove ? above : below;
-    // Centred on the icon, and kept 8px inside the window on every side.
-    setPos({
-      top: clampToEdges(top, height, window.innerHeight),
-      left: clampToEdges(
-        (anchor.left + anchor.right) / 2 - width / 2,
-        width,
-        window.innerWidth,
-      ),
-      above: fitsAbove,
-    });
-  }, [anchor]);
   return (
-    <div
-      ref={ref}
-      className={["tip", pos?.above && "above", closing && "closing"]
-        .filter(Boolean)
-        .join(" ")}
-      role="tooltip"
-      style={{
-        position: "fixed",
-        top: pos?.top ?? 0,
-        left: pos?.left ?? 0,
-        visibility: pos ? "visible" : "hidden",
-      }}
-    >
-      <span>{tip.title}</span>
-      {tip.body && <span className="tip-body">{tip.body}</span>}
-      {tip.table?.map(([k, v]) => (
-        <div className="kv" key={k}>
-          <span>{k}</span>
-          <span>{v}</span>
-        </div>
-      ))}
+    <div className="c-name">
+      <div
+        className="thumb"
+        role="img"
+        aria-label={name}
+        onPointerDown={onThumbPointerDown}
+      >
+        {thumbnail && (
+          <img src={convertFileSrc(thumbnail)} alt="" draggable={false} />
+        )}
+      </div>
+      <TextMorph className="name" text={name} />
     </div>
   );
 }
@@ -86,44 +43,20 @@ function Row({
   dragging,
   dropBefore,
   onPointerDown,
+  onThumbPointerDown,
 }: {
   item: Item;
   selected: boolean;
   dragging: boolean;
   dropBefore: boolean;
   onPointerDown: (e: React.PointerEvent, item: Item) => void;
+  onThumbPointerDown: (e: React.PointerEvent, item: Item) => void;
 }) {
-  const [anchor, setAnchor] = useState<DOMRect | null>(null);
-  const pointer = useRef({ x: 0, y: 0 });
-  const hoverTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const trackPointer = (e: React.MouseEvent) => {
-    pointer.current = { x: e.clientX, y: e.clientY };
-  };
-  // Hovering anywhere on the row shows the details near the pointer after a
-  // short rest; hovering the status icon shows them straight away.
-  const showTip = () => {
-    clearTimeout(hoverTimer.current);
-    const { x, y } = pointer.current;
-    setAnchor(new DOMRect(x, y, 0, 0));
-  };
-  const showTipSoon = () => {
-    clearTimeout(hoverTimer.current);
-    hoverTimer.current = setTimeout(showTip, ROW_HOVER_MS);
-  };
-  const hideTip = () => {
-    clearTimeout(hoverTimer.current);
-    setAnchor(null);
-  };
-  useEffect(() => () => clearTimeout(hoverTimer.current), []);
-  // The last anchor, so the tooltip can animate out after the pointer leaves.
-  const lastAnchor = useRef<DOMRect | null>(null);
-  if (anchor) lastAnchor.current = anchor;
-  const presence = usePresence(anchor !== null);
-  const shownAnchor = anchor ?? lastAnchor.current;
-  const tip = statusTip(item);
+  const text = statusText(item);
+  const name = shownName(item);
   const className = [
     "row",
-    item.status === "waiting" && "waiting",
+    item.status === "waiting" && "waiting drag",
     selected && "selected",
     dragging && "dragging",
     dropBefore && "drop-before",
@@ -138,24 +71,10 @@ function Row({
       aria-selected={selected}
       data-id={item.id}
       className={className}
-      onPointerDown={(e) => {
-        hideTip();
-        onPointerDown(e, item);
-      }}
-      onMouseEnter={(e) => {
-        trackPointer(e);
-        showTipSoon();
-      }}
-      onMouseMove={(e) => {
-        trackPointer(e);
-        // Restart the rest timer while the pointer moves, until it shows.
-        if (!anchor) showTipSoon();
-      }}
-      onMouseLeave={hideTip}
-      onWheel={hideTip}
+      title={text.long}
+      onPointerDown={(e) => onPointerDown(e, item)}
       onDoubleClick={() => api.openItem(item.id)}
       onContextMenu={(e) => {
-        hideTip();
         e.preventDefault();
         // As in Finder: right-clicking a selected row acts on the whole
         // selection; any other row is selected on its own first.
@@ -164,64 +83,46 @@ function Row({
         showRowMenu(selectedItems());
       }}
     >
-      <div className="thumb">
-        {item.thumbnail && (
-          <img src={convertFileSrc(item.thumbnail)} alt="" draggable={false} />
-        )}
-      </div>
-      <div className="txt">
-        <div className="name" title={item.name}>
-          {item.name}
-        </div>
-        <div className="meta">{rowLine(item)}</div>
-      </div>
-      <div className="right">
-        {item.status === "failed" ? (
-          <button
-            type="button"
-            className="status-icon clickable"
-            aria-label={`${tip.title}. Try again`}
-            onMouseEnter={(e) => {
-              trackPointer(e);
-              showTip();
-            }}
-            onFocus={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              pointer.current = { x: r.left + r.width / 2, y: r.top };
-              showTip();
-            }}
-            onBlur={hideTip}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => api.retryItem(item.id)}
-          >
-            <StatusIcon item={item} />
-          </button>
-        ) : (
-          <span
-            className="status-icon"
-            role="img"
-            aria-label={tip.title}
-            onMouseEnter={(e) => {
-              trackPointer(e);
-              showTip();
-            }}
-          >
-            <StatusIcon item={item} />
-          </span>
-        )}
-      </div>
-      {/* Outside the sliding track: a transformed parent would break
-          position: fixed. */}
-      {presence.mounted &&
-        shownAnchor &&
-        createPortal(
-          <StatusTip
-            tip={tip}
-            anchor={shownAnchor}
-            closing={presence.closing}
-          />,
-          document.querySelector(".w") ?? document.body,
-        )}
+      <NameCell
+        name={name}
+        thumbnail={item.thumbnail}
+        onThumbPointerDown={(e) => {
+          e.stopPropagation();
+          onThumbPointerDown(e, item);
+        }}
+      />
+      <TextMorph className="c-txt short" text={text.short} />
+      <TextMorph className="c-txt long" text={text.long} />
+      {item.status === "failed" ? (
+        <button
+          type="button"
+          className="c-ic clickable"
+          aria-label={`${text.long}. Try again`}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => api.retryItem(item.id)}
+        >
+          <StatusIcon item={item} />
+        </button>
+      ) : (
+        <span className="c-ic" role="img" aria-label={text.long}>
+          <StatusIcon item={item} />
+        </span>
+      )}
+      <button
+        type="button"
+        className="more"
+        aria-label={`Actions for ${name}`}
+        aria-haspopup="menu"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          const { selected, select } = useStore.getState();
+          if (!selected.includes(item.id)) select(item.id);
+          const r = e.currentTarget.getBoundingClientRect();
+          showRowMenu(selectedItems(), { x: r.left, y: r.bottom + 4 });
+        }}
+      >
+        <DotsThreeIcon />
+      </button>
     </div>
   );
 }
@@ -285,12 +186,22 @@ export function QueueList({ items }: { items: Item[] }) {
     };
   }, [drag]);
 
-  // Dragging finished rows out of the window drags their compressed files,
-  // as from Finder. As in Finder, pressing a row that's already selected
-  // keeps the selection, so several can be dragged; a click without a drag
-  // then selects just that row.
-  const startDragOut = (e: React.PointerEvent, item: Item) => {
+  // Dragging a row's thumbnail out of the window drags its file (the new
+  // one once done), as from Finder. As in Finder, pressing a row that's
+  // already selected keeps the selection, so several can be dragged; a click
+  // without a drag then selects just that row.
+  const onThumbPointerDown = (e: React.PointerEvent, item: Item) => {
+    if (e.button !== 0 || e.ctrlKey) return;
+    listRef.current?.focus({ preventScroll: true });
     const store = useStore.getState();
+    if (e.shiftKey) {
+      store.extend(item.id);
+      return;
+    }
+    if (e.metaKey) {
+      store.toggle(item.id);
+      return;
+    }
     const wasSelected = store.selected.includes(item.id);
     if (!wasSelected) store.select(item.id);
     const startX = e.clientX;
@@ -325,10 +236,6 @@ export function QueueList({ items }: { items: Item[] }) {
       store.toggle(item.id);
       return;
     }
-    if (item.status === "done") {
-      startDragOut(e, item);
-      return;
-    }
     store.select(item.id);
     if (item.status !== "waiting") return;
     const d = { id: item.id, startY: e.clientY, active: false, before: null };
@@ -336,9 +243,13 @@ export function QueueList({ items }: { items: Item[] }) {
     setDrag(d);
   };
 
-  const waitingIds = items
+  const ordered = displayOrder(items);
+  const waitingIds = ordered
     .filter((i) => i.status === "waiting")
     .map((i) => i.id);
+  const firstWaiting = waitingIds[0];
+  const showQueued =
+    waitingIds.length > 0 && waitingIds.length < ordered.length;
   const lastWaiting = waitingIds[waitingIds.length - 1];
 
   return (
@@ -358,20 +269,27 @@ export function QueueList({ items }: { items: Item[] }) {
         showListMenu();
       }}
     >
-      {items.map((item) => {
+      {ordered.map((item) => {
         const isDragTarget =
           drag?.active === true &&
           drag.id !== item.id &&
           drag.before === item.id;
         return (
-          <Row
-            key={item.id}
-            item={item}
-            selected={isSelected.has(item.id)}
-            dragging={drag?.active === true && drag.id === item.id}
-            dropBefore={isDragTarget}
-            onPointerDown={onRowPointerDown}
-          />
+          <Fragment key={item.id}>
+            {showQueued && item.id === firstWaiting && (
+              <div className="queued" role="presentation">
+                Queued
+              </div>
+            )}
+            <Row
+              item={item}
+              selected={isSelected.has(item.id)}
+              dragging={drag?.active === true && drag.id === item.id}
+              dropBefore={isDragTarget}
+              onPointerDown={onRowPointerDown}
+              onThumbPointerDown={onThumbPointerDown}
+            />
+          </Fragment>
         );
       })}
       {drag?.active && drag.before === null && drag.id !== lastWaiting && (

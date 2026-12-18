@@ -24,18 +24,22 @@ let state: Snapshot;
 /** What remove_items answers: false when the person chose not to stop a
  * compressing video. */
 let removeAnswer = true;
+/** What choose_option answers: the chosen option's index, or null. */
+let chooseAnswer: number | null = null;
 const calls: { cmd: string; args: unknown }[] = [];
 const called = (cmd: string) => calls.filter((c) => c.cmd === cmd);
 
 beforeEach(() => {
   calls.length = 0;
   removeAnswer = true;
+  chooseAnswer = null;
   mockWindows("main");
   mockIPC(
     (cmd, args) => {
       calls.push({ cmd, args });
       if (cmd === "get_state") return state;
       if (cmd === "remove_items") return removeAnswer;
+      if (cmd === "choose_option") return chooseAnswer;
       return null;
     },
     { shouldMockEvents: true },
@@ -88,19 +92,81 @@ describe("queue", () => {
     item(4),
   ];
 
-  it("shows each row's title and status line", async () => {
+  it("shows one row per video, with status text and an actions button", async () => {
     await renderApp(snapshot({ items }));
-    expect(screen.getByText("clip1.mov")).toBeInTheDocument();
+    // A done video shows its new file.
+    expect(screen.getByText("clip1.tamp.mov")).toBeInTheDocument();
+    expect(screen.queryByText("clip1.mov")).toBeNull();
     expect(
-      screen.getByText("1.18 GB saved", { selector: ".meta" }),
+      screen.getByText("1.18 GB saved", { selector: ".c-txt.short .morph-sr" }),
     ).toBeInTheDocument();
-    expect(screen.getAllByText("Waiting")).toHaveLength(2);
     expect(
-      screen.getAllByRole("img", { name: "Waiting" })[0],
+      screen.getByText("1.18 GB saved (51%)", {
+        selector: ".c-txt.long .morph-sr",
+      }),
     ).toBeInTheDocument();
+    // The long text is the row's tooltip.
+    expect(screen.getByText("clip1.tamp.mov").closest(".row")).toHaveAttribute(
+      "title",
+      "1.18 GB saved (51%)",
+    );
+    expect(screen.getAllByRole("img", { name: "Waiting" })).toHaveLength(2);
+    expect(
+      screen.getAllByRole("button", { name: /^Actions for / }),
+    ).toHaveLength(4);
     expect(
       screen.getByText("1.18 GB saved", { selector: ".status" }),
     ).toBeInTheDocument();
+  });
+
+  it("groups finished and compressing videos above the queued ones", async () => {
+    await renderApp(
+      snapshot({
+        items: [item(1), item(2, { status: "compressing" }), done(3, 1)],
+      }),
+    );
+    const order = Array.from(document.querySelectorAll(".row, .queued")).map(
+      (el) => (el.classList.contains("queued") ? "Queued" : el.textContent),
+    );
+    expect(order[0]).toContain("clip3.tamp.mov");
+    expect(order[1]).toContain("clip2.mov");
+    expect(order[2]).toBe("Queued");
+    expect(order[3]).toContain("clip1.mov");
+  });
+
+  it("shows no Queued divider when nothing has started", async () => {
+    await renderApp(snapshot({ items: [item(1), item(2)] }));
+    expect(document.querySelector(".queued")).toBeNull();
+  });
+
+  it("morphs the name into the new file's when a video finishes", async () => {
+    await renderApp(snapshot({ items: [item(1, { status: "compressing" })] }));
+    await act(async () => {
+      useStore
+        .getState()
+        .setSnapshot(snapshot({ seq: 99, items: [done(1, 1)] }));
+    });
+    const name = document.querySelector(".name") as HTMLElement;
+    expect(name.querySelector(".morph-sr")).toHaveTextContent("clip1.tamp.mov");
+    // The characters that stay are kept; ".tamp" is added.
+    const shownText = Array.from(
+      name.querySelectorAll(".morph-ch:not(.morph-exit)"),
+    )
+      .map((el) => el.textContent)
+      .join("");
+    expect(shownText).toBe("clip1.tamp.mov");
+  });
+
+  it("opens the row menu from the actions button", async () => {
+    await renderApp(snapshot({ items }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Actions for clip3.mov" }),
+    );
+    expect(useStore.getState().selected).toEqual([3]);
+    expect(showRowMenu).toHaveBeenLastCalledWith(
+      [expect.objectContaining({ id: 3 })],
+      expect.objectContaining({ x: expect.any(Number) }),
+    );
   });
 
   it("shows the Clean up button only when there's something to clear", async () => {
@@ -168,7 +234,9 @@ describe("queue", () => {
     expect(useStore.getState().selected).toEqual([2, 3, 4]);
     fireEvent.pointerDown(screen.getByText("clip3.mov"), { metaKey: true });
     expect(useStore.getState().selected).toEqual([2, 4]);
-    fireEvent.pointerDown(screen.getByText("clip1.mov"), { metaKey: true });
+    fireEvent.pointerDown(screen.getByText("clip1.tamp.mov"), {
+      metaKey: true,
+    });
     expect(useStore.getState().selected).toEqual([1, 2, 4]);
     // A plain click selects only that row.
     fireEvent.pointerDown(screen.getByText("clip3.mov"));
@@ -180,12 +248,15 @@ describe("queue", () => {
     expect(useStore.getState().selected).toEqual([2, 3]);
   });
 
-  it("drags finished videos out as their compressed files", async () => {
+  it("drags files out from the thumbnail", async () => {
     await renderApp(snapshot({ items: [done(1, 1), done(2, 1), item(3)] }));
-    fireEvent.pointerDown(screen.getByText("clip1.mov"));
-    fireEvent.pointerDown(screen.getByText("clip2.mov"), { shiftKey: true });
-    // Pressing a selected row keeps the selection, so both are dragged.
-    fireEvent.pointerDown(screen.getByText("clip1.mov"), {
+    const thumb = (name: string) => screen.getByRole("img", { name });
+    fireEvent.pointerDown(screen.getByText("clip1.tamp.mov"));
+    fireEvent.pointerDown(screen.getByText("clip2.tamp.mov"), {
+      shiftKey: true,
+    });
+    // Pressing a selected row's thumbnail keeps the selection.
+    fireEvent.pointerDown(thumb("clip1.tamp.mov"), {
       clientX: 10,
       clientY: 10,
     });
@@ -196,14 +267,21 @@ describe("queue", () => {
       item: ["/Videos/clip1.tamp.mov", "/Videos/clip2.tamp.mov"],
     });
     // A click without a drag selects just that row.
-    fireEvent.pointerDown(screen.getByText("clip2.mov"));
+    fireEvent.pointerDown(thumb("clip2.tamp.mov"));
     fireEvent.pointerUp(window);
     expect(useStore.getState().selected).toEqual([2]);
+    // A video that isn't done drags its original.
+    fireEvent.pointerDown(thumb("clip3.mov"), { clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(window, { clientX: 40, clientY: 10 });
+    await act(async () => {});
+    expect(called("plugin:drag|start_drag")[1]?.args).toMatchObject({
+      item: ["/Videos/clip3.mov"],
+    });
   });
 
-  it("doesn't drag out videos that aren't finished", async () => {
-    await renderApp(snapshot({ items: [item(1, { status: "failed" })] }));
-    fireEvent.pointerDown(screen.getByText("clip1.mov"), {
+  it("only drags files out from the thumbnail", async () => {
+    await renderApp(snapshot({ items: [done(1, 1)] }));
+    fireEvent.pointerDown(screen.getByText("clip1.tamp.mov"), {
       clientX: 10,
       clientY: 10,
     });
@@ -252,7 +330,7 @@ describe("queue", () => {
       expect.objectContaining({ id: 3 }),
     ]);
     // Any other row is selected on its own.
-    fireEvent.contextMenu(screen.getByText("clip1.mov"));
+    fireEvent.contextMenu(screen.getByText("clip1.tamp.mov"));
     expect(useStore.getState().selected).toEqual([1]);
   });
 
@@ -263,30 +341,6 @@ describe("queue", () => {
     expect(showRowMenu).toHaveBeenCalledWith([
       expect.objectContaining({ id: 3 }),
     ]);
-  });
-
-  it("shows a row's details after hovering it briefly", async () => {
-    vi.useFakeTimers();
-    try {
-      await renderApp(snapshot({ items: [item(1), item(2)] }));
-      fireEvent.mouseEnter(
-        screen.getByText("clip2.mov").closest(".row") as Element,
-      );
-      expect(screen.queryByRole("tooltip")).toBeNull();
-      act(() => {
-        vi.advanceTimersByTime(500);
-      });
-      expect(screen.getByRole("tooltip")).toHaveTextContent("Waiting");
-      fireEvent.mouseLeave(
-        screen.getByText("clip2.mov").closest(".row") as Element,
-      );
-      act(() => {
-        vi.advanceTimersByTime(200);
-      });
-      expect(screen.queryByRole("tooltip")).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it("shows the list menu on right-click of the empty area", async () => {
@@ -300,7 +354,9 @@ describe("queue", () => {
       snapshot({ items: [item(1, { status: "failed", error: "Oops." })] }),
     );
     fireEvent.click(
-      screen.getByRole("button", { name: "Couldn’t compress. Try again" }),
+      screen.getByRole("button", {
+        name: "Failed (couldn’t compress). Try again",
+      }),
     );
     expect(called("retry_item")[0].args).toMatchObject({ id: 1 });
   });
@@ -349,16 +405,29 @@ describe("settings", () => {
     expect(called("open_notification_settings")).toHaveLength(1);
   });
 
-  it("changes quality from the dropdown", async () => {
+  it("changes quality from the native dropdown menu", async () => {
     await renderSettings(snapshot());
     fireEvent.click(screen.getByRole("button", { name: "Quality" }));
-    expect(screen.getByRole("option", { name: /Balanced/ })).toHaveTextContent(
-      "Fine on a TV (VMAF 91).",
-    );
-    expect(
-      screen.getByRole("option", { name: /Visually lossless/ }),
-    ).toHaveTextContent("Recommended (VMAF 95; default).");
-    fireEvent.click(screen.getByRole("option", { name: /Archival/ }));
+    await act(async () => {});
+    const menu = called("choose_option")[0].args as {
+      options: { title: string; subtitle: string | null }[];
+      selected: number;
+    };
+    // Each option's description is the menu item's muted help text.
+    expect(menu.options).toContainEqual({
+      title: "Balanced",
+      subtitle:
+        "Small differences if compared side by side. Fine on a TV (VMAF 91).",
+    });
+    expect(menu.options[menu.selected].title).toBe("Visually lossless");
+    expect(called("set_settings")).toHaveLength(0);
+  });
+
+  it("saves the option chosen from the native menu", async () => {
+    chooseAnswer = 3;
+    await renderSettings(snapshot());
+    fireEvent.click(screen.getByRole("button", { name: "Quality" }));
+    await act(async () => {});
     expect(called("set_settings")[0].args).toMatchObject({
       settings: { quality: "archival" },
     });

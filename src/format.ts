@@ -1,4 +1,4 @@
-import type { Item, OutputMode, Quality, Snapshot } from "./types";
+import type { Item, OutputMode, Quality, Snapshot, Status } from "./types";
 
 export function formatBytes(bytes: number): string {
   if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(2)} GB`;
@@ -118,127 +118,124 @@ function saved(item: Item): number {
     : 0;
 }
 
-/** The line under a row's title. */
-export function rowLine(item: Item): string {
-  switch (item.status) {
-    case "waiting":
-      return "Waiting";
-    case "compressing":
-      if (item.etaSeconds !== null) {
-        return `${capitalise(formatDuration(item.etaSeconds))} left`;
-      }
-      if (item.stage === "encoding") return "Encoding";
-      if (item.stage === "verifying") return "Checking the new file";
-      return "Checking quality";
-    case "done":
-      return `${formatBytes(saved(item))} saved`;
-    case "skipped":
-      return "Skipped";
-    case "failed":
-      return "Failed";
-    case "cancelled":
-      return "Cancelled";
-  }
+/** Short reasons for the long Failed text, keyed by the start of the full
+ * sentence the queue reports (`Error::user_message` in error.rs). */
+const FAILED_REASONS: [string, string][] = [
+  ["This file isn’t a complete video", "incomplete or damaged"],
+  ["This file isn't a complete video", "incomplete or damaged"],
+  ["This file has no video in it", "no video in it"],
+  ["Tamp doesn't have permission", "no permission"],
+  ["Tamp doesn’t have permission", "no permission"],
+  ["There isn't enough space", "disk full"],
+  ["There isn’t enough space", "disk full"],
+  ["The video couldn't be found", "file not found"],
+  ["The video couldn’t be found", "file not found"],
+  ["This copy of Tamp is missing", "reinstall Tamp"],
+  ["Couldn't move the original to the Trash", "couldn’t trash the original"],
+  ["Tamp couldn't save to the folder", "couldn’t save there"],
+  ["The path pattern", "check the save path"],
+];
+
+/** A few words on why a video failed, for the long status text. */
+export function failedReason(error: string | null): string {
+  if (!error) return "couldn’t compress";
+  return (
+    FAILED_REASONS.find(([start]) => error.startsWith(start))?.[1] ??
+    "couldn’t compress"
+  );
 }
 
-export interface Tip {
-  title: string;
-  body?: string;
-  table?: [string, string][];
+function shortDuration(seconds: number): string {
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest === 0 ? `${hours} hr` : `${hours} hr ${rest} min`;
 }
 
-/** The status icon's tooltip. */
-export function statusTip(item: Item): Tip {
+/** A row's status text: `short` for medium windows, `long` for wide ones
+ * and the row's tooltip. */
+export function statusText(item: Item): { short: string; long: string } {
+  const same = (text: string) => ({ short: text, long: text });
   switch (item.status) {
     case "waiting":
-      return {
-        title: "Waiting",
-        body:
-          item.etaSeconds !== null
-            ? `Should take about ${formatDuration(item.etaSeconds)}`
-            : undefined,
-      };
+      return same("Waiting");
     case "compressing": {
-      const left =
-        item.etaSeconds !== null
-          ? `About ${formatDuration(item.etaSeconds)} left`
-          : undefined;
-      if (item.stage === "encoding") {
+      if (item.stage === "searchingQuality" || item.stage === "analysing") {
+        const [step, of] = item.attempt ?? [1, 7];
         return {
-          title: `Encoding ${formatPercent(item.progress * 100)}`,
-          body: left,
+          short: "Checking",
+          long:
+            item.stage === "analysing"
+              ? "Checking quality"
+              : `Checking quality · test ${step} of ${of}`,
         };
       }
-      if (item.stage === "verifying") {
+      const pct = formatPercent(item.progress * 100);
+      if (item.etaSeconds === null) {
         return {
-          title: `Checking the new file ${formatPercent(item.progress * 100)}`,
-          body: left,
+          short: item.stage === "verifying" ? "Checking" : pct,
+          long:
+            item.stage === "verifying"
+              ? `Checking the new file · ${pct}`
+              : `Encoding · ${pct}`,
         };
       }
-      const [step, of] = item.attempt ?? [1, 7];
-      return {
-        title: `Checking quality · test ${step} of ${of}`,
-        body: "Finding the smallest size that still looks the same",
-      };
+      const left = `${shortDuration(item.etaSeconds)} left`;
+      return { short: left, long: `${pct} · ${left}` };
     }
     case "done": {
-      if (item.outcome?.kind !== "done") return { title: "Done" };
+      const amount = `${formatBytes(saved(item))} saved`;
+      if (item.outcome?.kind !== "done") return same(amount);
       const pct = item.outcome.savingPercent;
       return {
-        title:
-          pct < 1
-            ? "Done · less than 1% smaller"
-            : `Done · ${formatPercent(pct)} smaller`,
-        table: [
-          ["Original", formatBytes(item.size)],
-          ["New", formatBytes(item.outcome.size)],
-          ["Saved", formatBytes(saved(item))],
-        ],
+        short: amount,
+        long: `${amount} (${pct < 1 ? "less than 1%" : formatPercent(pct)})`,
       };
     }
     case "skipped": {
       const reason =
         item.outcome?.kind === "skipped" ? item.outcome.reason : null;
+      let why: string | null = null;
       if (reason?.kind === "tooSmall") {
-        // "It would only save 0%" reads badly, so no saving gets its own line.
-        if (Math.round(reason.savingPercent) <= 0) {
-          return {
-            title: "Skipped",
-            body: "It wouldn’t save any space, so it was left alone",
-          };
-        }
-        return {
-          title: "Skipped",
-          body: `It would only save ${formatPercent(reason.savingPercent)}, below your ${reason.minSaving}% minimum`,
-        };
+        why =
+          Math.round(reason.savingPercent) <= 0
+            ? "no smaller"
+            : `would only save ${formatPercent(reason.savingPercent)}`;
+      } else if (reason?.kind === "noSaving") {
+        why = "no smaller";
+      } else if (reason?.kind === "outputExists") {
+        why = "already compressed";
       }
-      if (reason?.kind === "outputExists") {
-        const name = reason.path.split("/").pop() ?? reason.path;
-        return {
-          title: "Skipped",
-          body: `“${name}” is already next to it, so this video was left alone`,
-        };
-      }
-      if (reason?.kind === "noSaving") {
-        return {
-          title: "Skipped",
-          body: `The new file came out at ${formatBytes(reason.size)}, no smaller than the ${formatBytes(reason.original)} original, so the original was kept`,
-        };
-      }
-      return { title: "Skipped" };
+      return { short: "Skipped", long: why ? `Skipped (${why})` : "Skipped" };
     }
     case "failed":
-      return {
-        title: "Couldn’t compress",
-        body:
-          item.error ?? "Something went wrong while compressing this video.",
-      };
+      return { short: "Failed", long: `Failed (${failedReason(item.error)})` };
     case "cancelled":
-      return {
-        title: "Cancelled",
-        body: "Right-click and choose Add to queue to compress it.",
-      };
+      return same("Cancelled");
   }
+}
+
+/** The file a row shows: the new file once a video is done, otherwise the
+ * original. */
+export function shownPath(item: Item): string {
+  return item.outcome?.kind === "done" ? item.outcome.output : item.path;
+}
+
+export function shownName(item: Item): string {
+  return shownPath(item).split("/").pop() ?? item.name;
+}
+
+const FINISHED: Status[] = ["done", "skipped", "failed", "cancelled"];
+
+/** The list as shown: finished videos, then the one compressing, then the
+ * waiting ones in the order they'll run. Otherwise in queue order. */
+export function displayOrder<T extends { status: Status }>(items: T[]): T[] {
+  return [
+    ...items.filter((i) => FINISHED.includes(i.status)),
+    ...items.filter((i) => i.status === "compressing"),
+    ...items.filter((i) => i.status === "waiting"),
+  ];
 }
 
 /** Footer status: total saved, only when there's a saving. */
