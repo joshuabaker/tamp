@@ -180,6 +180,39 @@ describe("queue", () => {
     expect(useStore.getState().selected).toEqual([2, 3]);
   });
 
+  it("drags finished videos out as their compressed files", async () => {
+    await renderApp(snapshot({ items: [done(1, 1), done(2, 1), item(3)] }));
+    fireEvent.pointerDown(screen.getByText("clip1.mov"));
+    fireEvent.pointerDown(screen.getByText("clip2.mov"), { shiftKey: true });
+    // Pressing a selected row keeps the selection, so both are dragged.
+    fireEvent.pointerDown(screen.getByText("clip1.mov"), {
+      clientX: 10,
+      clientY: 10,
+    });
+    expect(useStore.getState().selected).toEqual([1, 2]);
+    fireEvent.pointerMove(window, { clientX: 30, clientY: 10 });
+    await act(async () => {});
+    expect(called("plugin:drag|start_drag")[0]?.args).toMatchObject({
+      item: ["/Videos/clip1.tamp.mov", "/Videos/clip2.tamp.mov"],
+    });
+    // A click without a drag selects just that row.
+    fireEvent.pointerDown(screen.getByText("clip2.mov"));
+    fireEvent.pointerUp(window);
+    expect(useStore.getState().selected).toEqual([2]);
+  });
+
+  it("doesn't drag out videos that aren't finished", async () => {
+    await renderApp(snapshot({ items: [item(1, { status: "failed" })] }));
+    fireEvent.pointerDown(screen.getByText("clip1.mov"), {
+      clientX: 10,
+      clientY: 10,
+    });
+    fireEvent.pointerMove(window, { clientX: 40, clientY: 10 });
+    fireEvent.pointerUp(window);
+    await act(async () => {});
+    expect(called("plugin:drag|start_drag")).toHaveLength(0);
+  });
+
   it("opens and removes every selected video", async () => {
     await renderApp(snapshot({ items }));
     fireEvent.pointerDown(screen.getByText("clip2.mov"));

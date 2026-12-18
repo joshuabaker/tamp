@@ -2,6 +2,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api";
+import { dragOut } from "../dragOut";
 import { rowLine, statusTip, type Tip } from "../format";
 import { StatusIcon } from "../icons";
 import { showListMenu, showRowMenu } from "../rowMenu";
@@ -284,6 +285,33 @@ export function QueueList({ items }: { items: Item[] }) {
     };
   }, [drag]);
 
+  // Dragging finished rows out of the window drags their compressed files,
+  // as from Finder. As in Finder, pressing a row that's already selected
+  // keeps the selection, so several can be dragged; a click without a drag
+  // then selects just that row.
+  const startDragOut = (e: React.PointerEvent, item: Item) => {
+    const store = useStore.getState();
+    const wasSelected = store.selected.includes(item.id);
+    if (!wasSelected) store.select(item.id);
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const stop = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    const move = (ev: PointerEvent) => {
+      if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 4) return;
+      stop();
+      dragOut(selectedItems(), item);
+    };
+    const up = () => {
+      stop();
+      if (wasSelected) useStore.getState().select(item.id);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
   const onRowPointerDown = (e: React.PointerEvent, item: Item) => {
     // Control-click is a right-click on a Mac: the context menu handles it.
     if (e.button !== 0 || e.ctrlKey) return;
@@ -295,6 +323,10 @@ export function QueueList({ items }: { items: Item[] }) {
     }
     if (e.metaKey) {
       store.toggle(item.id);
+      return;
+    }
+    if (item.status === "done") {
+      startDragOut(e, item);
       return;
     }
     store.select(item.id);

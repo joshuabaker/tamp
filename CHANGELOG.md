@@ -10,6 +10,7 @@ Each release's notes are taken from its section here. Versions follow
 - The app icon has macOS 26's corner shape.
 - Right-click a video to show the original or the compressed file in Finder.
 - New files appear in an open Finder window straight away.
+- Drag finished videos out of Tamp to drag their compressed files, as from Finder.
 
 ## 0.1.0
 

@@ -7,6 +7,7 @@
     "core:default",
     "core:window:allow-start-dragging",
     "opener:default",
+    "drag:default",
     "core:window:allow-show",
     "core:window:allow-set-size"
   ]

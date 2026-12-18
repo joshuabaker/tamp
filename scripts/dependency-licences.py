@@ -59,6 +59,14 @@ def rust_crates() -> list[dict]:
     return crates
 
 
+# npm packages whose package.json doesn't name a licence, with the licence
+# their project gives (checked by hand).
+NPM_LICENCES = {
+    # The JavaScript half of the tauri-plugin-drag crate, same repository.
+    "@crabnebula/tauri-plugin-drag": "Apache-2.0 OR MIT",
+}
+
+
 def npm_packages() -> list[dict]:
     """Production npm packages, bundled into the app's web view."""
     listing = json.loads(
@@ -72,7 +80,9 @@ def npm_packages() -> list[dict]:
                     {
                         "name": e["name"],
                         "version": version,
-                        "licence": licence,
+                        "licence": NPM_LICENCES.get(e["name"], licence)
+                        if licence == "Unknown"
+                        else licence,
                         "texts": licence_texts(Path(path)),
                     }
                 )
